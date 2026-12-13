@@ -221,7 +221,7 @@ function createResultRenderer(
 	original: ToolRenderers | undefined,
 ): ResultRenderer {
 	return (result, options, theme, context) => {
-		if (options.expanded && action && original?.renderResult) {
+		if (options.expanded && action && name !== "write" && original?.renderResult) {
 			// Keep the original renderer's component cache separate from our collapsed component.
 			const state = (context.state.compactExpanded ??= { state: {}, component: undefined });
 			const component = original.renderResult(result, options, theme, {
@@ -233,7 +233,14 @@ function createResultRenderer(
 			return component;
 		}
 
-		const content = getResultContent(result);
+		// Write returns a status message; the written source is only in its arguments.
+		const input = context.args as Record<string, unknown> | undefined;
+		const writeContent = name === "write" && !context.isError ? input?.content : undefined;
+		const content = getResultContent(
+			typeof writeContent === "string" && writeContent
+				? { ...result, content: [{ type: "text", text: writeContent }] }
+				: result,
+		);
 		if (options.expanded) {
 			const { diff, output, images, notice, imageWarning } = content;
 			return new Text(

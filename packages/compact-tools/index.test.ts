@@ -18,7 +18,9 @@ const { highlightCode, initTheme, theme } = await import(
 const { ToolExecutionComponent } = await import(
 	pathToFileURL(join(root, "dist/modes/interactive/components/tool-execution.js")).href
 );
-const { Text, visibleWidth } = await import(pathToFileURL(host.resolve("@earendil-works/pi-tui")).href);
+const { Text, visibleWidth } = (await import(
+	pathToFileURL(host.resolve("@earendil-works/pi-tui")).href
+)) as typeof import("@earendil-works/pi-tui");
 initTheme("dark");
 const agentDir = mkdtempSync(join(tmpdir(), "compact-tools-test-"));
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
@@ -389,7 +391,9 @@ test("ctx_execute highlighting preserves sanitized multiline code, padding, and 
 		}
 		if (width >= 12) {
 			assert.ok(
-				lines.slice(1 + titleLines.length).every((line) => stripVTControlCharacters(line).startsWith(" │ ")),
+				lines
+					.slice(1 + titleLines.length)
+					.every((line: string) => stripVTControlCharacters(line).startsWith(" │ ")),
 			);
 		}
 		for (const line of lines) assert.ok(visibleWidth(line) <= width);
@@ -425,6 +429,50 @@ test("summarizes reads, empty results, images, and edits", () => {
 		/Changes applied/,
 	);
 	assert.match(render(result("bash", text(""), { isError: true })), /Tool failed/);
+});
+
+test("write rows preview written content and retain it across expand/collapse cycles", () => {
+	const row = new ToolExecutionComponent(
+		"write",
+		"write-test",
+		{ path: "example.ts", content: "const first = 1;\nconst second = 2;\nconst third = 3;\nconst fourth = 4;\n" },
+		{ outputPad: 1 },
+		compact("write"),
+		{ requestRender() {} },
+		process.cwd(),
+	);
+	row.setArgsComplete();
+	row.markExecutionStarted();
+	row.updateResult({ ...text("Successfully wrote to example.ts"), isError: false });
+	for (let cycle = 0; cycle < 2; cycle++) {
+		const collapsed = render(row);
+		assert.match(collapsed, /✓ Write example.ts[\s\S]*const first = 1;[\s\S]*const third = 3;/);
+		assert.doesNotMatch(collapsed, /const fourth/);
+		assert.match(collapsed, /to expand/);
+		row.setExpanded(true);
+		assert.match(render(row), /const first = 1;[\s\S]*const fourth = 4;/);
+		assert.doesNotMatch(row.render(80).join("\n"), /\x1b\[(?:4[0-7]|48|10[0-7])(?:;|m)/);
+		row.setExpanded(false);
+	}
+});
+
+test("write previews handle missing content and sanitize source without hiding failures", () => {
+	for (const expanded of [false, true]) {
+		for (const args of [undefined, {}, { content: 42 }, { content: "" }]) {
+			const component = result("write", text("Successfully wrote to empty.txt"), { args }, expanded);
+			assert.match(render(component), /Successfully wrote/);
+		}
+		const args = { path: "example.txt", content: "\x1b[41m\x1b]0;unsafe-title\x07first\x1b[0m\n\t界界界\x00" };
+		const component = result("write", text("Successfully wrote to example.txt"), { args, outputPad: 1 }, expanded);
+		assert.match(render(component), /first[\s\S]*界界界/);
+		assert.doesNotMatch(component.render(80).join("\n"), /\x1b\[41m|unsafe-title|[\x00\x07\t]/);
+		for (const width of [12, 80]) {
+			for (const line of component.render(width)) assert.ok(visibleWidth(line) <= width);
+		}
+		const failed = result("write", text("permission denied"), { args, isError: true }, expanded);
+		assert.match(render(failed), /permission denied/);
+		assert.doesNotMatch(render(failed), /first|界/);
+	}
 });
 
 test("partial status takes precedence over errors in headers and empty results", () => {

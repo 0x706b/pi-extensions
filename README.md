@@ -14,9 +14,12 @@ Use Node.js 22.19.0 or newer and pnpm 11.2.2. The root `package.json` pins the p
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm typecheck
 pnpm test
 pnpm --filter compact-tools test
 ```
+
+`pnpm typecheck` runs strict TypeScript checks on all `.ts` files under `packages/`, including tests, without generating files. Imported JavaScript modules are allowed but are not checked. Dependency declaration files are skipped because Pi's published declarations contain JSON imports without the attributes required by NodeNext.
 
 The tests use Node's test runner. The compact-tools tests also load Pi's internal renderer APIs from the pinned development dependency. No global Pi installation is needed for the default tests.
 
