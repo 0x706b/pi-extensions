@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import {
 	getAgentDir,
+	getLanguageFromPath,
 	highlightCode,
 	type ExtensionAPI,
 	type Theme,
@@ -241,6 +242,13 @@ function createResultRenderer(
 				? { ...result, content: [{ type: "text", text: writeContent }] }
 				: result,
 		);
+		const path = input?.path || input?.file_path;
+		const language =
+			typeof writeContent === "string" && typeof path === "string" ? getLanguageFromPath(path) : undefined;
+		if (language && content.output && writeContent) {
+			content.lines = highlightCode(content.output, language);
+			content.output = content.lines.join("\n");
+		}
 		if (options.expanded) {
 			const { diff, output, images, notice, imageWarning } = content;
 			return new Text(

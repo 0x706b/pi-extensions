@@ -456,13 +456,46 @@ test("write rows preview written content and retain it across expand/collapse cy
 	}
 });
 
+test("write output highlights known file types in collapsed and expanded views", () => {
+	const source = "const first = 1;\nconst second = 2;";
+	const highlighted = highlightCode(source, "typescript");
+	assert.notEqual(highlighted.join("\n"), source);
+	for (const pathKey of ["path", "file_path"]) {
+		const args = { [pathKey]: "example.ts", content: source };
+		assert.deepEqual(result("write", text("Successfully wrote"), { args }, true).render(80), [
+			...new Text(highlighted.join("\n"), 0, 0).render(80),
+		]);
+		assert.deepEqual(result("write", text("Successfully wrote"), { args }).render(80), [
+			theme.fg("muted", `  └ ${highlighted[0]}`),
+			theme.fg("muted", `  ${highlighted[1]}`),
+		]);
+	}
+	for (const expanded of [false, true]) {
+		for (const path of ["example.unknown-extension", "example.txt"]) {
+			const args = { path, content: source };
+			const output = result("write", text("Successfully wrote"), { args }, expanded).render(80);
+			const expected = expanded
+				? new Text(source, 0, 0).render(80)
+				: [theme.fg("muted", `  └ const first = 1;`), theme.fg("muted", `  const second = 2;`)];
+			assert.deepEqual(output, expected);
+		}
+		const failed = result(
+			"write",
+			text("permission denied"),
+			{ args: { path: "example.ts", content: source }, isError: true },
+			expanded,
+		);
+		assert.equal(render(failed).trimEnd(), expanded ? "permission denied" : "  └ permission denied");
+	}
+});
+
 test("write previews handle missing content and sanitize source without hiding failures", () => {
 	for (const expanded of [false, true]) {
 		for (const args of [undefined, {}, { content: 42 }, { content: "" }]) {
 			const component = result("write", text("Successfully wrote to empty.txt"), { args }, expanded);
 			assert.match(render(component), /Successfully wrote/);
 		}
-		const args = { path: "example.txt", content: "\x1b[41m\x1b]0;unsafe-title\x07first\x1b[0m\n\t界界界\x00" };
+		const args = { path: "example.ts", content: "\x1b[41m\x1b]0;unsafe-title\x07first\x1b[0m\n\t界界界\x00" };
 		const component = result("write", text("Successfully wrote to example.txt"), { args, outputPad: 1 }, expanded);
 		assert.match(render(component), /first[\s\S]*界界界/);
 		assert.doesNotMatch(component.render(80).join("\n"), /\x1b\[41m|unsafe-title|[\x00\x07\t]/);
