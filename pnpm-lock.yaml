@@ -30,6 +30,10 @@ importers:
 
   packages/side-by-side-diff: {}
 
+  packages/sidebar: {}
+
+  packages/working-styles: {}
+
 packages:
 
   '@anthropic-ai/sdk@0.129.0':

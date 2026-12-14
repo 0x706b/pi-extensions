@@ -192,9 +192,9 @@ function renderResultPreview(
 			const pad = " ".repeat(Math.min(context.outputPad, Math.max(0, width - 1)));
 			const color = context.isError ? "error" : "muted";
 			const rendered = preview.map((line, i) =>
-				truncateToWidth(pad + theme.fg(color, `${i ? "  " : "  └ "}${line}`), width),
+				truncateToWidth(pad + theme.fg(color, `${i ? "    " : "  └ "}${line}`), width),
 			);
-			const clipped = preview.some((line, i) => visibleWidth(pad + `${i ? "  " : "  └ "}${line}`) > width);
+			const clipped = preview.some((line, i) => visibleWidth(pad + `${i ? "    " : "  └ "}${line}`) > width);
 			if (notice) {
 				rendered.push(truncateToWidth(pad + theme.fg("warning", `    ${notice}`), width));
 			}

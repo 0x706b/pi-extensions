@@ -1,0 +1,43 @@
+export type SidebarSlots = { frame: number; header: number; middle: number };
+export type SidebarTier = "full" | "compact";
+
+// 11 cells fit "read  87.6k" and "14.6 tok/s"; one space keeps the halves equal.
+const PERF_MIN_COLUMN = 11;
+const PERF_GAP = " ";
+
+export function sidebarPerfColumns(inner: number): { speed: number; cache: number; gap: string } | undefined {
+	const speed = Math.floor((inner - PERF_GAP.length) / 2);
+	if (speed < PERF_MIN_COLUMN) return undefined;
+	return { speed, cache: speed, gap: PERF_GAP };
+}
+
+/** Budget borders, content and hit regions together. */
+export function sessionSidebarSlots(height: number, headerRows: number): SidebarSlots {
+	const rows = Math.max(0, Math.floor(height));
+	const frame = rows >= 12 ? 2 : 0;
+	const available = rows - frame;
+	const header = Math.min(headerRows, available);
+	return { frame, header, middle: available - header };
+}
+
+export function sidebarListOffset(offset: number, count: number, visible: number): number {
+	return Math.max(0, Math.min(Math.floor(offset), Math.max(0, count - Math.max(1, visible))));
+}
+
+/** Bound money labels so growing totals cannot steal the label lane. */
+export function sidebarCost(cost: number | null): string {
+	if (cost === null || !Number.isFinite(cost) || cost < 0) return "—";
+	if (cost < 1_000_000) return `$${cost.toFixed(2)}`;
+	if (cost >= 1e15) return `$${cost.toExponential(1)}`;
+	const unit = cost >= 1e12 ? 1e12 : cost >= 1e9 ? 1e9 : 1e6;
+	const suffix = unit === 1e12 ? "T" : unit === 1e9 ? "B" : "M";
+	return `$${(cost / unit).toFixed(1)}${suffix}`;
+}
+
+export function sidebarDuration(ms: number | null): string {
+	if (ms === null || !Number.isFinite(ms)) return "—";
+	const seconds = Math.max(0, Math.floor(ms / 1000));
+	if (seconds < 60) return `${seconds}s`;
+	if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+	return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+}

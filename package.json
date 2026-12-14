@@ -15,7 +15,9 @@
 		"extensions": [
 			"./packages/compact-tools/index.ts",
 			"./packages/herdr-subagents/index.ts",
-			"./packages/side-by-side-diff/index.ts"
+			"./packages/side-by-side-diff/index.ts",
+			"./packages/sidebar/index.ts",
+			"./packages/working-styles/index.ts"
 		]
 	},
 	"devDependencies": {

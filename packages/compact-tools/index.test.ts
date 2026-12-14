@@ -431,6 +431,12 @@ test("summarizes reads, empty results, images, and edits", () => {
 	assert.match(render(result("bash", text(""), { isError: true })), /Tool failed/);
 });
 
+test("multiline previews align continuation lines and detect clipping at their indentation", () => {
+	const component = result("bash", text("a\n12345\n  c"), { outputPad: 1 });
+	assert.equal(render(component), "   └ a\n     12345\n       c");
+	assert.equal(component.render(9).length, 4, "Clipped continuation lines must show the expand hint");
+});
+
 test("write rows preview written content and retain it across expand/collapse cycles", () => {
 	const row = new ToolExecutionComponent(
 		"write",
@@ -467,7 +473,7 @@ test("write output highlights known file types in collapsed and expanded views",
 		]);
 		assert.deepEqual(result("write", text("Successfully wrote"), { args }).render(80), [
 			theme.fg("muted", `  └ ${highlighted[0]}`),
-			theme.fg("muted", `  ${highlighted[1]}`),
+			theme.fg("muted", `    ${highlighted[1]}`),
 		]);
 	}
 	for (const expanded of [false, true]) {
@@ -476,7 +482,7 @@ test("write output highlights known file types in collapsed and expanded views",
 			const output = result("write", text("Successfully wrote"), { args }, expanded).render(80);
 			const expected = expanded
 				? new Text(source, 0, 0).render(80)
-				: [theme.fg("muted", `  └ const first = 1;`), theme.fg("muted", `  const second = 2;`)];
+				: [theme.fg("muted", `  └ const first = 1;`), theme.fg("muted", `    const second = 2;`)];
 			assert.deepEqual(output, expected);
 		}
 		const failed = result(
@@ -551,7 +557,7 @@ test("fallback summaries preserve image, diff, and error precedence", () => {
 
 test("caps previews and keeps real errors distinct from error-looking successful text", () => {
 	const output = render(result("bash", text("first\nsecond\nthird\nfourth")));
-	assert.match(output, /first\n  second\n  third/);
+	assert.match(output, /first\n    second\n    third/);
 	assert.doesNotMatch(output, /fourth/);
 	assert.match(output, /ctrl\+o to expand/);
 	assert.match(render(result("read", text("permission denied"), { isError: true })), /permission denied/);
