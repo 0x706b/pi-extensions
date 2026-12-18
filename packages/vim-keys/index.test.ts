@@ -325,4 +325,5 @@ test("extension registers session_start and sets VimEditor", () => {
 		new KeybindingsManager(),
 	);
 	assert.ok(created instanceof VimEditor);
+	assert.equal(created.embedWorkingStatus, true);
 });
