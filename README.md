@@ -9,7 +9,7 @@ A pnpm monorepo for Pi extensions. Each directory under `packages/` is a separat
 | `side-by-side-diff`                                   | Before-and-after views for expanded edit results.                        |
 | [`sidebar`](packages/sidebar/README.md)               | Slate’s session dashboard and resources, without replacing the editor.   |
 | `working-wipe`                                        | Bold Working text with a repeating left-to-right highlight.              |
-| [`working-styles`](packages/working-styles/README.md) | Slate's four working animations, with a `/working-style` picker.         |
+| [`working-styles`](packages/working-styles/README.md) | Working animations, with a `/working-style` picker.                      |
 
 ## Development
 
