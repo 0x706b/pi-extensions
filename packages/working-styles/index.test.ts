@@ -15,11 +15,12 @@ import { MATRIX_COLUMNS, MATRIX_PERIOD, MATRIX_STEP_MS, matrixFrame } from "./wo
 import { SNAKE_PERIOD, snakeFrame } from "./working-snake.ts";
 import { WAVE_PERIOD, WAVE_STEP_MS, waveFrame } from "./working-wave.ts";
 
-
 const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 const stripAnsi = (value: string) => value.replace(ANSI_SGR, "");
 
-function createMockTheme(colorMode: ReturnType<Theme["getColorMode"]> = "truecolor"): Pick<Theme, "fg" | "getColorMode"> {
+function createMockTheme(
+	colorMode: ReturnType<Theme["getColorMode"]> = "truecolor",
+): Pick<Theme, "fg" | "getColorMode"> {
 	return {
 		fg: (color, text) => `<${color}>${text}</${color}>`,
 		getColorMode: () => colorMode,

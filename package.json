@@ -17,6 +17,7 @@
 			"./packages/herdr-subagents/index.ts",
 			"./packages/side-by-side-diff/index.ts",
 			"./packages/sidebar/index.ts",
+			"./packages/vim-keys/index.ts",
 			"./packages/working-styles/index.ts"
 		]
 	},

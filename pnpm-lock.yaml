@@ -32,6 +32,8 @@ importers:
 
   packages/sidebar: {}
 
+  packages/vim-keys: {}
+
   packages/working-styles: {}
 
 packages:
