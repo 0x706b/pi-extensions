@@ -2,12 +2,12 @@
  * Braille Matrix rain for the composer working-status slot: ten Braille cells
  * encoding twenty independent vertical sub-columns (2×4 dots per cell).
  * Droplets physically descend row by row through each 4-dot-tall cell and are
- * shaded with Pi's active theme tokens (`accent` for active heads, `muted` for
- * mid-tails, `dim` for fading tails).
- * Pure and deterministic: the tick and theme alone pick the frame.
+ * shaded from Pi's current thinking level color (bright active heads, faded
+ * mid-tails, dim trailing tails).
+ * Pure and deterministic: the tick, theme, and thinking level alone pick the frame.
  */
 
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { thinkingShades, type MatrixTheme, type ThinkingLevel } from "./working-matrix.ts";
 
 const LEFT_BITS = [0x01, 0x02, 0x04, 0x40] as const;
 const RIGHT_BITS = [0x08, 0x10, 0x20, 0x80] as const;
@@ -54,13 +54,14 @@ export const MATRIX_RAIN_STEP_MS = 100;
 
 /**
  * One fixed-width Braille Matrix rain frame (10 visible columns).
- * When `theme` is provided, cells are styled using Pi's theme tokens;
+ * When `theme` is provided, cells are shaded from the current thinking level color;
  * when omitted, returns plain uncolored Braille characters.
  * Never throws; degenerate ticks render frame zero.
  */
-export function matrixRainFrame(tick: number, theme?: Pick<Theme, "fg">): string {
+export function matrixRainFrame(tick: number, theme?: MatrixTheme, thinkingLevel?: ThinkingLevel): string {
   const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
   const step = safe % MATRIX_RAIN_PERIOD;
+  const shades = theme ? thinkingShades(theme, thinkingLevel) : undefined;
 
   let frame = "";
   for (let col = 0; col < MATRIX_RAIN_COLUMNS; col++) {
@@ -91,13 +92,13 @@ export function matrixRainFrame(tick: number, theme?: Pick<Theme, "fg">): string
     }
 
     const glyph = String.fromCharCode(0x2800 | mask);
-    if (!theme) {
+    if (!theme || !shades) {
       frame += glyph;
       continue;
     }
 
-    const token = freshestHead < ROWS ? "accent" : freshestHead === ROWS ? "muted" : "dim";
-    frame += theme.fg(token, glyph);
+    const fg = freshestHead < ROWS ? shades.bright : freshestHead === ROWS ? shades.mid : shades.dim;
+    frame += theme.style(glyph, { fg });
   }
 
   return frame;

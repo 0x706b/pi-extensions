@@ -24,11 +24,11 @@ Run `/working-style` to open the picker. You can also select an animation direct
 | `/working-style dna-helix`     | Seven-column rotating DNA helix.                                     |
 | `/working-style snake`         | Twenty-four-column snake with moving scales.                         |
 | `/working-style cylon-scanner` | Twelve-column scanner with a bouncing `==` eye.                      |
-| `/working-style matrix`        | Twelve-column half-width Katakana cascade with Matrix green shading. |
-| `/working-style matrix-rain`   | Ten-column Braille vertical rain styled with Pi's active theme.      |
+| `/working-style matrix`        | Twelve-column half-width Katakana cascade shaded from the thinking level color. |
+| `/working-style matrix-rain`   | Ten-column Braille vertical rain shaded from the thinking level color.          |
 | `/working-style default`       | Restore Pi's built-in spinner.                                       |
 
-The command supports argument completion. Changes apply immediately, including while Pi is working. The choice stays in memory until `/reload` or session replacement.
+The command supports argument completion. Changes apply immediately, including while Pi is working. The choice is saved globally to `~/.pi/agent/extensions/working-styles/config.json` (respecting `PI_CODING_AGENT_DIR`) and persists across `/reload` and new sessions.
 
 Pi runs and stops the animation through its built-in working indicator. Slate's animations tick every 120 ms, and the Matrix animations tick every 100 ms. The extension keeps Pi's working message and uses each animation's original width.
 

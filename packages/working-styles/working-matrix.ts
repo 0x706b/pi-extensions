@@ -2,12 +2,13 @@
  * Matrix digital rain for the composer working-status slot: twelve single-width
  * columns of half-width Katakana and digits cascading through a one-row window.
  * Each column runs on its own phase and speed (divisors of MATRIX_PERIOD) so
- * bright mint-white heads flash through and fade down through three shades of
- * Matrix green into darkness, while glyphs subtly shimmer.
- * Pure and deterministic: the tick and terminal color mode alone pick the frame.
+ * bright heads flash through and fade down through three shades derived from
+ * Pi's current thinking level color, while glyphs subtly shimmer.
+ * Pure and deterministic: the tick, theme, and thinking level alone pick the frame.
  */
 
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { mixColors, rgbColor } from "@earendil-works/pi-tui";
 
 const GLYPHS = "ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789";
 
@@ -33,27 +34,29 @@ const STREAMS: readonly StreamSpec[] = [
   { cycle: 20, offset: 17, tail: 7 },
 ];
 
-const RESET = "\x1b[0m";
+export type ThinkingLevel = NonNullable<ExtensionContext["thinkingLevel"]>;
+export type MatrixTheme = Pick<Theme, "appearance" | "colors" | "style">;
 
-type ColorMode = ReturnType<Theme["getColorMode"]>;
-
-const PALETTES: Record<
-  ColorMode,
-  { readonly head: string; readonly bright: string; readonly mid: string; readonly dim: string }
-> = {
-  truecolor: {
-    head: "\x1b[1;38;2;216;255;216m",
-    bright: "\x1b[38;2;0;255;65m",
-    mid: "\x1b[38;2;0;184;46m",
-    dim: "\x1b[38;2;0;107;27m",
-  },
-  "256color": {
-    head: "\x1b[1;38;5;194m",
-    bright: "\x1b[38;5;46m",
-    mid: "\x1b[38;5;34m",
-    dim: "\x1b[38;5;22m",
-  },
+const THINKING_TOKENS: Record<ThinkingLevel, ThemeColor> = {
+  off: "thinkingOff",
+  minimal: "thinkingMinimal",
+  low: "thinkingLow",
+  medium: "thinkingMedium",
+  high: "thinkingHigh",
+  xhigh: "thinkingXhigh",
+  max: "thinkingMax",
 };
+
+export function thinkingShades(theme: MatrixTheme, level: ThinkingLevel = "off") {
+  const base = theme.colors[THINKING_TOKENS[level] ?? "thinkingOff"];
+  const fade = theme.appearance === "light" ? rgbColor(255, 255, 255) : rgbColor(0, 0, 0);
+  return {
+    head: mixColors(base, theme.colors.text, 0.55),
+    bright: base,
+    mid: mixColors(base, fade, 0.35),
+    dim: mixColors(base, fade, 0.65),
+  };
+}
 
 /** Natural width in terminal columns. */
 export const MATRIX_COLUMNS = STREAMS.length;
@@ -65,15 +68,15 @@ export const MATRIX_PERIOD = 60;
 export const MATRIX_STEP_MS = 100;
 
 /**
- * One fixed-width Matrix frame (12 visible columns with ANSI Matrix-green shading).
+ * One fixed-width Matrix frame (12 visible columns shaded from the thinking level color).
+ * When `theme` is omitted, returns plain uncolored characters.
  * Never throws; degenerate ticks render frame zero.
  */
-export function matrixFrame(tick: number, theme?: Pick<Theme, "getColorMode">): string {
+export function matrixFrame(tick: number, theme?: MatrixTheme, thinkingLevel?: ThinkingLevel): string {
   const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
   const step = safe % MATRIX_PERIOD;
   const shimmer = Math.floor(step / 2);
-  const mode = theme?.getColorMode() ?? "truecolor";
-  const palette = PALETTES[mode] ?? PALETTES.truecolor;
+  const shades = theme ? thinkingShades(theme, thinkingLevel) : undefined;
 
   let frame = "";
   for (let col = 0; col < STREAMS.length; col++) {
@@ -85,8 +88,15 @@ export function matrixFrame(tick: number, theme?: Pick<Theme, "getColorMode">): 
     }
 
     const glyph = GLYPHS[(col * 17 + shimmer * 7 + phase * 11) % GLYPHS.length];
-    const color = phase === 0 ? palette.head : phase <= 2 ? palette.bright : phase <= 4 ? palette.mid : palette.dim;
-    frame += `${color}${glyph}${RESET}`;
+    if (!theme || !shades) {
+      frame += glyph;
+      continue;
+    }
+
+    frame +=
+      phase === 0
+        ? theme.style(glyph, { fg: shades.head, bold: true })
+        : theme.style(glyph, { fg: phase <= 2 ? shades.bright : phase <= 4 ? shades.mid : shades.dim });
   }
 
   return frame;
