@@ -21,14 +21,14 @@ If your terminal on macOS does not send Option as Meta, use `/sessions` directly
 
 ## Keybindings
 
-| Key | Action |
-| --- | --- |
-| Type / `Backspace` | Filter sessions by name, messages, and working directory |
-| `↑` / `↓` | Move selection in the session list |
-| `PgUp` / `PgDn` | Scroll preview pane up or down a page |
-| `Ctrl+U` / `Ctrl+D` | Scroll preview pane up or down a page |
-| `Shift+↑` / `Shift+↓` | Scroll preview pane up or down 3 lines |
-| Mouse wheel | Scroll the list or preview pane under the cursor |
-| `Tab` | Toggle between current folder and all folders |
-| `Enter` | Switch to the selected session (closes if already current) |
-| `Esc` / `Ctrl+C` | Close without switching sessions |
+| Key                   | Action                                                     |
+| --------------------- | ---------------------------------------------------------- |
+| Type / `Backspace`    | Filter sessions by name, messages, and working directory   |
+| `↑` / `↓`             | Move selection in the session list                         |
+| `PgUp` / `PgDn`       | Scroll preview pane up or down a page                      |
+| `Ctrl+U` / `Ctrl+D`   | Scroll preview pane up or down a page                      |
+| `Shift+↑` / `Shift+↓` | Scroll preview pane up or down 3 lines                     |
+| Mouse wheel           | Scroll the list or preview pane under the cursor           |
+| `Tab`                 | Toggle between current folder and all folders              |
+| `Enter`               | Switch to the selected session (closes if already current) |
+| `Esc` / `Ctrl+C`      | Close without switching sessions                           |

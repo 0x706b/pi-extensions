@@ -21,19 +21,19 @@ export const SNAKE_PERIOD = 1056;
  * zero and degenerate widths the narrowest snake.
  */
 export function snakeFrame(tick: number, columns = SNAKE_COLUMNS): string {
-	const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
-	const width = Math.max(3, Math.min(SNAKE_COLUMNS, Math.floor(columns) || SNAKE_COLUMNS));
-	const step = Math.floor((safe % SNAKE_PERIOD) / HOLD);
-	const headCol = Math.floor(step / 2) % width; // half a column a tick
-	const shift = step % SCALE.length; // the scales shimmer toward the tail
-	const len = Math.max(2, width - 5); // a clear gap behind the tail, so it never bites it
-	let frame = "";
-	for (let col = 0; col < width; col++) {
-		const d = (((headCol - col) % width) + width) % width; // cells behind the snout
-		if (d > len) frame += " ";
-		else if (d === 0) frame += ">";
-		else if (d === 1) frame += "@";
-		else frame += SCALE[(d - 2 + shift) % SCALE.length];
-	}
-	return frame;
+  const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
+  const width = Math.max(3, Math.min(SNAKE_COLUMNS, Math.floor(columns) || SNAKE_COLUMNS));
+  const step = Math.floor((safe % SNAKE_PERIOD) / HOLD);
+  const headCol = Math.floor(step / 2) % width; // half a column a tick
+  const shift = step % SCALE.length; // the scales shimmer toward the tail
+  const len = Math.max(2, width - 5); // a clear gap behind the tail, so it never bites it
+  let frame = "";
+  for (let col = 0; col < width; col++) {
+    const d = (((headCol - col) % width) + width) % width; // cells behind the snout
+    if (d > len) frame += " ";
+    else if (d === 0) frame += ">";
+    else if (d === 1) frame += "@";
+    else frame += SCALE[(d - 2 + shift) % SCALE.length];
+  }
+  return frame;
 }

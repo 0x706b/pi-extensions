@@ -1,7 +1,7 @@
 packages:
-    - packages/*
+  - packages/*
 
 autoInstallPeers: false
 
 allowBuilds:
-    protobufjs: false
+  protobufjs: false

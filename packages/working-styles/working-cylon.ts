@@ -15,11 +15,11 @@ export const CYLON_PERIOD = 16;
  * zero and degenerate widths the narrowest scanner.
  */
 export function cylonFrame(tick: number, columns = CYLON_COLUMNS): string {
-	const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
-	const width = Math.max(4, Math.min(CYLON_COLUMNS, Math.floor(columns) || CYLON_COLUMNS));
-	const inner = width - 2; // columns between the brackets; the eye is two of them
-	const period = 2 * (inner - 2);
-	const step = safe % period;
-	const at = step <= inner - 2 ? step : period - step;
-	return `[${" ".repeat(at)}==${" ".repeat(inner - 2 - at)}]`;
+  const safe = Number.isFinite(tick) ? Math.max(0, Math.floor(tick)) : 0;
+  const width = Math.max(4, Math.min(CYLON_COLUMNS, Math.floor(columns) || CYLON_COLUMNS));
+  const inner = width - 2; // columns between the brackets; the eye is two of them
+  const period = 2 * (inner - 2);
+  const step = safe % period;
+  const at = step <= inner - 2 ? step : period - step;
+  return `[${" ".repeat(at)}==${" ".repeat(inner - 2 - at)}]`;
 }

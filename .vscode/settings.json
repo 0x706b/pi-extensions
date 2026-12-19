@@ -1,4 +1,4 @@
 {
-	"js/ts.tsdk.path": "node_modules/typescript",
-	"antigravity.enableInlineDiff": true
+  "js/ts.tsdk.path": "node_modules/typescript",
+  "antigravity.enableInlineDiff": true
 }

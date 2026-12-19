@@ -1,32 +1,32 @@
 {
-	"name": "pi-extensions",
-	"private": true,
-	"type": "module",
-	"packageManager": "pnpm@11.2.2",
-	"engines": {
-		"node": ">=22.19.0"
-	},
-	"scripts": {
-		"test": "pnpm -r test",
-		"typecheck": "tsc --project tsconfig.json",
-		"format": "prettier --write \"**/*.{ts,js,mjs,json,yaml,md}\""
-	},
-	"pi": {
-		"extensions": [
-			"./packages/compact-tools/index.ts",
-			"./packages/herdr-subagents/index.ts",
-			"./packages/session-browser/index.ts",
-			"./packages/side-by-side-diff/index.ts",
-			"./packages/sidebar/index.ts",
-			"./packages/vim-keys/index.ts",
-			"./packages/working-styles/index.ts"
-		]
-	},
-	"devDependencies": {
-		"@earendil-works/pi-coding-agent": "1.10.0",
-		"@earendil-works/pi-tui": "1.10.0",
-		"@types/node": "^22.20.8",
-		"prettier": "^3.10.2",
-		"typescript": "^7.0.2"
-	}
+  "name": "pi-extensions",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "pnpm -r test",
+    "typecheck": "tsc --project tsconfig.json",
+    "format": "prettier --write \"**/*.{ts,js,mjs,json,yaml,md}\""
+  },
+  "pi": {
+    "extensions": [
+      "./packages/compact-tools/index.ts",
+      "./packages/herdr-subagents/index.ts",
+      "./packages/session-browser/index.ts",
+      "./packages/side-by-side-diff/index.ts",
+      "./packages/sidebar/index.ts",
+      "./packages/vim-keys/index.ts",
+      "./packages/working-styles/index.ts"
+    ]
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2"
+  }
 }
