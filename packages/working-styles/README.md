@@ -32,9 +32,13 @@ The command supports argument completion. Changes apply immediately, including w
 
 Run `/working-text-wipe` to open a separate on/off picker, or use `/working-text-wipe on` and `/working-text-wipe off` directly. The text wipe is off by default. When enabled, a bright highlight moves left to right across “Working” every 100 ms, with a short subdued gap between sweeps. Its colors follow the current theme and thinking level.
 
-The text wipe works with every working style, including Pi's built-in spinner. It leaves the selected spinner and its timing unchanged. Both commands support argument completion, apply immediately, and save their choices independently in the same global configuration file. Disabling the text wipe restores Pi's normal working message. Its timer stops when the agent run ends or the session closes or reloads.
+The text wipe works with every working style, including Pi's built-in spinner. It leaves the selected spinner and its timing unchanged.
 
-Pi runs and stops the animation through its built-in working indicator. Slate's animations tick every 120 ms, and the Matrix animations tick every 100 ms. The extension keeps Pi's working message and uses each animation's original width.
+Run `/working-speed` to open a speed picker (`0.25x`, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`, `3x`, `4x`), or pass a multiplier directly (for example `/working-speed 2x` or `/working-speed 0.5`). Any value from `0.25x` to `4x` is accepted, and `1x` is the default. Speed scales both the spinner interval (including Pi's built-in 80 ms spinner) and the working text wipe interval immediately, including while Pi is working.
+
+All three commands support argument completion, apply immediately, and save their choices independently in the same global configuration file. Disabling the text wipe restores Pi's normal working message. Its timer stops when the agent run ends or the session closes or reloads.
+
+Pi runs and stops the animation through its built-in working indicator. At `1x`, Slate's animations tick every 120 ms, the Matrix animations and text wipe tick every 100 ms, and Pi's built-in spinner ticks every 80 ms. The extension keeps Pi's working message and uses each animation's original width.
 
 Animations require Pi's interactive terminal mode. They do not run in RPC, print, or JSON mode. Other extensions that replace or hide the working indicator can override this extension. The text wipe controls the working message while enabled, so it can conflict with other extensions that set that message. Layouts that display only the spinner do not show the text effect. Retry and compaction messages do not change.
 

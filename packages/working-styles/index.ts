@@ -57,32 +57,65 @@ const STYLES: readonly WorkingStyle[] = [
 ];
 
 const CHOICES = [...STYLES.map(({ id, label }) => ({ value: id, label })), { value: "default", label: "Pi spinner" }];
+const DEFAULT_SPINNER_INTERVAL_MS = 80;
+const DEFAULT_SPEED = 1;
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 4;
+const SPEED_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 
-function loadConfig(configPath: string): { style: WorkingStyle | undefined; textWipe: boolean } {
+function formatSpeed(speed: number): string {
+  return `${Number(speed.toFixed(2))}x`;
+}
+
+const SPEED_CHOICES = SPEED_PRESETS.map((value) => ({
+  value: formatSpeed(value),
+  label: value === DEFAULT_SPEED ? "1x (default)" : formatSpeed(value),
+}));
+
+function isValidSpeed(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= MIN_SPEED && value <= MAX_SPEED;
+}
+
+function parseSpeedInput(raw: string): number | undefined {
+  const normalized = raw.trim().toLowerCase();
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)x?$/.test(normalized)) {
+    return undefined;
+  }
+  const parsed = Number(normalized.endsWith("x") ? normalized.slice(0, -1) : normalized);
+  return isValidSpeed(parsed) ? parsed : undefined;
+}
+
+function scaleInterval(baseMs: number, speed: number): number {
+  return Math.max(1, Math.round(baseMs / speed));
+}
+
+function loadConfig(configPath: string): { style: WorkingStyle | undefined; textWipe: boolean; speed: number } {
   try {
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     return {
       style: config?.style === "default" ? undefined : (STYLES.find(({ id }) => id === config?.style) ?? STYLES[0]),
       textWipe: config?.textWipe === true,
+      speed: isValidSpeed(config?.speed) ? config.speed : DEFAULT_SPEED,
     };
   } catch {
     // Missing or unreadable config falls back to the defaults without overwriting user files.
   }
-  return { style: STYLES[0], textWipe: false };
+  return { style: STYLES[0], textWipe: false, speed: DEFAULT_SPEED };
 }
 
-function saveConfig(configPath: string, style: string, textWipe: boolean): void {
+function saveConfig(configPath: string, style: string, textWipe: boolean, speed: number): void {
   mkdirSync(dirname(configPath), { recursive: true });
   const temporaryPath = `${configPath}.${process.pid}.tmp`;
-  writeFileSync(temporaryPath, `${JSON.stringify({ style, textWipe }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(temporaryPath, `${JSON.stringify({ style, textWipe, speed }, null, 2)}\n`, { mode: 0o600 });
   renameSync(temporaryPath, configPath);
 }
 
 export default function (pi: ExtensionAPI) {
   const configPath = join(getAgentDir(), "extensions", "working-styles", "config.json");
-  let { style, textWipe } = loadConfig(configPath);
+  let { style, textWipe, speed } = loadConfig(configPath);
   let running = false;
   let textTimer: ReturnType<typeof setInterval> | undefined;
+  let textTick = 0;
 
   const stopTextWipe = (ctx: ExtensionContext) => {
     if (textTimer === undefined) {
@@ -90,20 +123,29 @@ export default function (pi: ExtensionAPI) {
     }
     clearInterval(textTimer);
     textTimer = undefined;
+    textTick = 0;
     ctx.ui.setWorkingMessage();
   };
 
-  const startTextWipe = (ctx: ExtensionContext) => {
-    if (ctx.mode !== "tui" || !running || !textWipe || textTimer !== undefined) {
+  const startTextWipe = (ctx: ExtensionContext, restart = false) => {
+    if (ctx.mode !== "tui" || !running || !textWipe) {
       return;
     }
-    let tick = 0;
+    if (textTimer !== undefined) {
+      if (!restart) {
+        return;
+      }
+      clearInterval(textTimer);
+      textTimer = undefined;
+    }
     const update = () => {
-      ctx.ui.setWorkingMessage(textWipeFrame(tick, ctx.ui.theme, ctx.thinkingLevel));
-      tick = (tick + 1) % TEXT_WIPE_PERIOD;
+      ctx.ui.setWorkingMessage(textWipeFrame(textTick, ctx.ui.theme, ctx.thinkingLevel));
+      textTick = (textTick + 1) % TEXT_WIPE_PERIOD;
     };
-    update();
-    textTimer = setInterval(update, TEXT_WIPE_STEP_MS);
+    if (!restart) {
+      update();
+    }
+    textTimer = setInterval(update, scaleInterval(TEXT_WIPE_STEP_MS, speed));
   };
 
   const apply = (ctx: ExtensionContext) => {
@@ -118,9 +160,11 @@ export default function (pi: ExtensionAPI) {
             frames: Array.from({ length: current.period }, (_, tick) =>
               current.frame(tick, ctx.ui.theme, ctx.thinkingLevel),
             ),
-            intervalMs: current.intervalMs,
+            intervalMs: scaleInterval(current.intervalMs, speed),
           }
-        : undefined,
+        : speed === DEFAULT_SPEED
+          ? undefined
+          : { intervalMs: scaleInterval(DEFAULT_SPINNER_INTERVAL_MS, speed) },
     );
   };
 
@@ -175,7 +219,7 @@ export default function (pi: ExtensionAPI) {
       apply(ctx);
       const label = style?.label ?? "Pi spinner";
       try {
-        saveConfig(configPath, style?.id ?? "default", textWipe);
+        saveConfig(configPath, style?.id ?? "default", textWipe, speed);
         ctx.ui.notify(`Working style: ${label}`, "info");
       } catch (error) {
         ctx.ui.notify(`Working style: ${label} (could not save: ${String(error)})`, "warning");
@@ -214,10 +258,55 @@ export default function (pi: ExtensionAPI) {
         stopTextWipe(ctx);
       }
       try {
-        saveConfig(configPath, style?.id ?? "default", textWipe);
+        saveConfig(configPath, style?.id ?? "default", textWipe, speed);
         ctx.ui.notify(`Working text wipe: ${choice}`, "info");
       } catch (error) {
         ctx.ui.notify(`Working text wipe: ${choice} (could not save: ${String(error)})`, "warning");
+      }
+    },
+  });
+
+  pi.registerCommand("working-speed", {
+    description: "Set the animation speed multiplier for the working spinner and text (0.25x to 4x)",
+    getArgumentCompletions: (prefix) => {
+      const normalized = prefix.trim().toLowerCase();
+      const matches = SPEED_CHOICES.filter(({ value }) => value.startsWith(normalized));
+      return matches.length > 0 ? matches : null;
+    },
+    handler: async (args, ctx) => {
+      if (ctx.mode !== "tui") {
+        ctx.ui.notify("Working animations require Pi's interactive terminal mode.", "warning");
+        return;
+      }
+
+      const choice =
+        args.trim().toLowerCase() ||
+        (await ctx.ui.select(
+          `Working animation speed (current: ${formatSpeed(speed)})`,
+          SPEED_CHOICES.map(({ value }) => value),
+        ));
+      if (choice === undefined) {
+        return;
+      }
+
+      const nextSpeed = parseSpeedInput(choice);
+      if (nextSpeed === undefined) {
+        ctx.ui.notify("Usage: /working-speed <0.25x..4x> (e.g. 0.5x, 1x, 2x)", "error");
+        return;
+      }
+
+      speed = nextSpeed;
+      apply(ctx);
+      if (textTimer !== undefined) {
+        startTextWipe(ctx, true);
+      }
+
+      const formatted = formatSpeed(speed);
+      try {
+        saveConfig(configPath, style?.id ?? "default", textWipe, speed);
+        ctx.ui.notify(`Working animation speed: ${formatted}`, "info");
+      } catch (error) {
+        ctx.ui.notify(`Working animation speed: ${formatted} (could not save: ${String(error)})`, "warning");
       }
     },
   });

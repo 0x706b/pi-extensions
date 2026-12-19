@@ -121,6 +121,8 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
   assert.ok(command);
   const wipeCommand = extension.commands.get("working-text-wipe");
   assert.ok(wipeCommand);
+  const speedCommand = extension.commands.get("working-speed");
+  assert.ok(speedCommand);
   const messages: (string | undefined)[] = [];
   const indicators: (WorkingIndicatorOptions | undefined)[] = [];
   const notifications: { message: string; type: string }[] = [];
@@ -146,6 +148,7 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
   return {
     command,
     wipeCommand,
+    speedCommand,
     messages,
     emit: async (type: string, event: Record<string, unknown> = {}) => {
       for (const handler of extension.handlers.get(type) ?? []) {
@@ -156,6 +159,7 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
       ctx.ui.theme = theme;
     },
     runWipe: (args: string) => wipeCommand.handler(args, ctx),
+    runSpeed: (args: string) => speedCommand.handler(args, ctx),
     indicators,
     notifications,
     selections,
@@ -353,7 +357,7 @@ test("does not install animations or open pickers outside terminal mode", async 
 test("persists selected style and default across reloads", async () => {
   const first = await setup();
   await first.run("matrix");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false, speed: 1 });
 
   const reloadedMatrix = await setup("tui", true);
   assert.deepEqual(reloadedMatrix.indicators, [
@@ -364,7 +368,7 @@ test("persists selected style and default across reloads", async () => {
   ]);
 
   await reloadedMatrix.run("default");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: false });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: false, speed: 1 });
 
   const reloadedDefault = await setup("tui", true);
   assert.deepEqual(reloadedDefault.indicators, [undefined]);
@@ -572,16 +576,16 @@ test("both choices persist independently and old configurations leave text wipe 
   assert.deepEqual(app.messages, []);
   await app.emit("agent_end");
   await app.runWipe("on");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: true });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: true, speed: 1 });
   await app.run("matrix");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: true });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: true, speed: 1 });
 
   const reloaded = await setup("tui", true);
   assert.deepEqual(reloaded.messages, []);
   await reloaded.emit("agent_start");
   assert.equal(reloaded.messages.at(-1), textWipeFrame(0, mockTheme, "medium"));
   await reloaded.runWipe("off");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false, speed: 1 });
 });
 
 test("invalid saved wipe values stay off without overwriting configuration", async (t) => {
@@ -632,6 +636,179 @@ test("text wipe applies despite save failure and reports a warning", async (t) =
     assert.match(app.notifications.at(-1)!.message, /Working text wipe: on \(could not save:/);
     await app.emit("agent_end");
     assert.equal(app.messages.at(-1), undefined);
+  } finally {
+    rmSync(temporaryPath, { recursive: true, force: true });
+  }
+});
+
+test("working-speed command has a picker, cancellation, validation, and argument completion", async () => {
+  const app = await setup();
+  assert.deepEqual(app.speedCommand.getArgumentCompletions(""), [
+    { value: "0.25x", label: "0.25x" },
+    { value: "0.5x", label: "0.5x" },
+    { value: "0.75x", label: "0.75x" },
+    { value: "1x", label: "1x (default)" },
+    { value: "1.25x", label: "1.25x" },
+    { value: "1.5x", label: "1.5x" },
+    { value: "2x", label: "2x" },
+    { value: "3x", label: "3x" },
+    { value: "4x", label: "4x" },
+  ]);
+  assert.deepEqual(app.speedCommand.getArgumentCompletions(" 1. "), [
+    { value: "1.25x", label: "1.25x" },
+    { value: "1.5x", label: "1.5x" },
+  ]);
+  assert.equal(app.speedCommand.getArgumentCompletions("9"), null);
+
+  for (const invalid of ["0", "-1", "0.1", "5", "NaN", "unknown", "2x extra", "constructor", "__proto__"]) {
+    await app.runSpeed(invalid);
+    assert.equal(app.notifications.at(-1)?.type, "error");
+    assert.match(app.notifications.at(-1)!.message, /Usage: \/working-speed/);
+  }
+  assert.equal(app.indicators.length, 1);
+  assert.equal(existsSync(configPath), false);
+
+  app.choose("2x");
+  await app.runSpeed("");
+  assert.deepEqual(app.selections[0], {
+    title: "Working animation speed (current: 1x)",
+    choices: ["0.25x", "0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x", "3x", "4x"],
+  });
+  assert.equal(app.notifications.at(-1)?.message, "Working animation speed: 2x");
+  assert.equal(app.indicators.at(-1)?.intervalMs, 60);
+
+  const countBeforeCancel = app.indicators.length;
+  app.choose();
+  await app.runSpeed(" ");
+  assert.equal(app.selections.at(-1)?.title, "Working animation speed (current: 2x)");
+  assert.equal(app.indicators.length, countBeforeCancel);
+
+  await app.runSpeed("  1.5X  ");
+  assert.equal(app.indicators.at(-1)?.intervalMs, 80);
+  await app.runSpeed("0.5");
+  assert.equal(app.indicators.at(-1)?.intervalMs, 240);
+  await app.runSpeed(".5x");
+  assert.equal(app.indicators.at(-1)?.intervalMs, 240);
+});
+
+test("working-speed scales Slate, Matrix, and Pi default spinners and survives thinking level changes", async () => {
+  const app = await setup();
+  await app.runSpeed("2x");
+  assert.equal(app.indicators.at(-1)?.intervalMs, Math.round(WAVE_STEP_MS / 2));
+
+  await app.run("matrix");
+  assert.equal(app.indicators.at(-1)?.intervalMs, Math.round(MATRIX_STEP_MS / 2));
+
+  await app.setThinkingLevel("high");
+  assert.deepEqual(app.indicators.at(-1), {
+    frames: Array.from({ length: MATRIX_PERIOD }, (_, tick) => matrixFrame(tick, mockTheme, "high")),
+    intervalMs: Math.round(MATRIX_STEP_MS / 2),
+  });
+
+  await app.run("matrix-rain");
+  assert.equal(app.indicators.at(-1)?.intervalMs, Math.round(MATRIX_RAIN_STEP_MS / 2));
+
+  await app.run("default");
+  assert.deepEqual(app.indicators.at(-1), { intervalMs: 40 });
+
+  await app.runSpeed("0.5x");
+  assert.deepEqual(app.indicators.at(-1), { intervalMs: 160 });
+
+  await app.runSpeed("1x");
+  assert.equal(app.indicators.at(-1), undefined);
+});
+
+test("working-speed scales text wipe before and during a run without resetting or starting it when off", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const app = await setup();
+
+  await app.runSpeed("2x");
+  await app.emit("agent_start");
+  t.mock.timers.tick(500);
+  assert.deepEqual(app.messages, []);
+
+  await app.runWipe("on");
+  assert.deepEqual(app.messages, [textWipeFrame(0, mockTheme, "medium")]);
+  t.mock.timers.tick(49);
+  assert.equal(app.messages.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(app.messages.length, 2);
+  assert.equal(app.messages.at(-1), textWipeFrame(1, mockTheme, "medium"));
+
+  const beforeLiveSpeed = app.messages.length;
+  await app.runSpeed("0.5x");
+  // Changing speed mid-run restarts the timer in place without clearing the message.
+  assert.equal(app.messages.length, beforeLiveSpeed);
+  assert.notEqual(app.messages.at(-1), undefined);
+  t.mock.timers.tick(199);
+  assert.equal(app.messages.length, beforeLiveSpeed);
+  t.mock.timers.tick(1);
+  assert.equal(app.messages.length, beforeLiveSpeed + 1);
+  assert.equal(app.messages.at(-1), textWipeFrame(2, mockTheme, "medium"));
+
+  await app.emit("agent_end");
+  assert.equal(app.messages.at(-1), undefined);
+  const stoppedCount = app.messages.length;
+  t.mock.timers.tick(1000);
+  assert.equal(app.messages.length, stoppedCount);
+});
+
+test("working-speed persists independently, defaults old configs to 1x, and ignores invalid saved values", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  mkdirSync(dirname(configPath), { recursive: true });
+  writeFileSync(configPath, JSON.stringify({ style: "waves", textWipe: true }));
+  const oldConfigApp = await setup("tui", true);
+  assert.equal(oldConfigApp.indicators[0]?.intervalMs, WAVE_STEP_MS);
+  await oldConfigApp.emit("agent_start");
+  t.mock.timers.tick(TEXT_WIPE_STEP_MS);
+  assert.equal(oldConfigApp.messages.length, 2);
+  await oldConfigApp.emit("agent_end");
+
+  await oldConfigApp.runSpeed("2x");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "waves", textWipe: true, speed: 2 });
+
+  await oldConfigApp.run("snake");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "snake", textWipe: true, speed: 2 });
+
+  await oldConfigApp.runWipe("off");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "snake", textWipe: false, speed: 2 });
+
+  const reloaded = await setup("tui", true);
+  assert.equal(reloaded.indicators[0]?.intervalMs, Math.round(WAVE_STEP_MS / 2));
+
+  for (const speed of [0, -1, 0.1, 5, "2x", null, {}]) {
+    const content = JSON.stringify({ style: "snake", textWipe: false, speed });
+    writeFileSync(configPath, content);
+    const fallbackApp = await setup("tui", true);
+    assert.equal(fallbackApp.indicators[0]?.intervalMs, WAVE_STEP_MS);
+    assert.equal(readFileSync(configPath, "utf8"), content);
+  }
+});
+
+test("working-speed stays inactive outside TUI and applies despite save failure", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  for (const mode of ["rpc", "print", "json"]) {
+    const app = await setup(mode);
+    await app.runSpeed("");
+    await app.runSpeed("2x");
+    assert.deepEqual(app.indicators, []);
+    assert.deepEqual(app.selections, []);
+    assert.ok(app.notifications.every(({ type }) => type === "warning"));
+    assert.equal(existsSync(configPath), false);
+  }
+
+  const app = await setup();
+  await app.runWipe("on");
+  await app.emit("agent_start");
+  const temporaryPath = `${configPath}.${process.pid}.tmp`;
+  mkdirSync(temporaryPath, { recursive: true });
+  try {
+    await app.runSpeed("2x");
+    assert.equal(app.indicators.at(-1)?.intervalMs, Math.round(WAVE_STEP_MS / 2));
+    assert.equal(app.notifications.at(-1)?.type, "warning");
+    assert.match(app.notifications.at(-1)!.message, /Working animation speed: 2x \(could not save:/);
+    t.mock.timers.tick(50);
+    assert.equal(app.messages.length, 2);
   } finally {
     rmSync(temporaryPath, { recursive: true, force: true });
   }
