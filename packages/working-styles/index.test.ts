@@ -24,6 +24,7 @@ import {
 } from "./working-matrix.ts";
 import { SNAKE_PERIOD, snakeFrame } from "./working-snake.ts";
 import { WAVE_PERIOD, WAVE_STEP_MS, waveFrame } from "./working-wave.ts";
+import { TEXT_WIPE_PERIOD, TEXT_WIPE_STEP_MS, textWipeFrame } from "./working-text-wipe.ts";
 
 const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 const stripAnsi = (value: string) => value.replace(ANSI_SGR, "");
@@ -118,6 +119,9 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
   assert.equal(extension.tools.size, 0);
   const command = extension.commands.get("working-style");
   assert.ok(command);
+  const wipeCommand = extension.commands.get("working-text-wipe");
+  assert.ok(wipeCommand);
+  const messages: (string | undefined)[] = [];
   const indicators: (WorkingIndicatorOptions | undefined)[] = [];
   const notifications: { message: string; type: string }[] = [];
   const selections: { title: string; choices: string[] }[] = [];
@@ -128,6 +132,7 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
     ui: {
       theme: mockTheme,
       setWorkingIndicator: (options?: WorkingIndicatorOptions) => indicators.push(options),
+      setWorkingMessage: (message?: string) => messages.push(message),
       notify: (message: string, type: string) => notifications.push({ message, type }),
       select: async (title: string, choices: string[]) => {
         selections.push({ title, choices });
@@ -140,6 +145,17 @@ async function setup(mode = "tui", preserveConfig = false, thinkingLevel: Thinki
   }
   return {
     command,
+    wipeCommand,
+    messages,
+    emit: async (type: string, event: Record<string, unknown> = {}) => {
+      for (const handler of extension.handlers.get(type) ?? []) {
+        await handler({ type, ...event }, ctx);
+      }
+    },
+    setTheme: (theme: MatrixTheme) => {
+      ctx.ui.theme = theme;
+    },
+    runWipe: (args: string) => wipeCommand.handler(args, ctx),
     indicators,
     notifications,
     selections,
@@ -337,7 +353,7 @@ test("does not install animations or open pickers outside terminal mode", async 
 test("persists selected style and default across reloads", async () => {
   const first = await setup();
   await first.run("matrix");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix" });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false });
 
   const reloadedMatrix = await setup("tui", true);
   assert.deepEqual(reloadedMatrix.indicators, [
@@ -348,7 +364,7 @@ test("persists selected style and default across reloads", async () => {
   ]);
 
   await reloadedMatrix.run("default");
-  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default" });
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: false });
 
   const reloadedDefault = await setup("tui", true);
   assert.deepEqual(reloadedDefault.indicators, [undefined]);
@@ -424,4 +440,199 @@ test("thinking_level_select refreshes matrix and matrix-rain indicators only", a
     intervalMs: MATRIX_RAIN_STEP_MS,
   });
   assert.notDeepEqual(app.indicators.at(-1), rainLow);
+});
+
+test("text wipe moves the highlight left to right, preserves the label, and loops", () => {
+  const positions: number[] = [];
+  // Compare each letter's color against the first highlighted letter's color.
+  const firstHead = textWipeFrame(1, mockTheme).match(/^\x1b\[[0-9;]*m/)![0];
+  for (let tick = 0; tick < TEXT_WIPE_PERIOD; tick++) {
+    const frame = textWipeFrame(tick, mockTheme);
+    assert.equal(stripAnsi(frame), "Working");
+    assert.equal(frame, textWipeFrame(tick + TEXT_WIPE_PERIOD, mockTheme));
+    const letters = frame.match(/\x1b\[[0-9;]*m.\x1b\[[0-9;]*m/g)!;
+    const head = letters.findIndex((letter) => letter.startsWith(firstHead));
+    if (head !== -1) {
+      positions.push(head);
+    }
+  }
+  assert.deepEqual(positions, [0, 1, 2, 3, 4, 5, 6]);
+  for (const tick of [-1, NaN, Infinity, -Infinity]) {
+    assert.equal(textWipeFrame(tick, mockTheme), textWipeFrame(0, mockTheme));
+  }
+  assert.notEqual(textWipeFrame(1, mockTheme, "low"), textWipeFrame(1, mockTheme, "high"));
+  assert.notEqual(textWipeFrame(1, mockTheme), textWipeFrame(1, createMockTheme("truecolor", "light")));
+  assert.match(textWipeFrame(1, createMockTheme("256color")), /\x1b\[38;5;/);
+});
+
+test("text wipe starts off and leaves working messages alone", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const app = await setup();
+  await app.emit("agent_start");
+  t.mock.timers.tick(1000);
+  await app.emit("agent_end");
+  await app.emit("session_shutdown");
+  assert.deepEqual(app.messages, []);
+  assert.equal(existsSync(configPath), false);
+});
+
+test("text wipe command has a picker, validation, and argument completion", async () => {
+  const app = await setup();
+  assert.deepEqual(app.wipeCommand.getArgumentCompletions(""), [
+    { value: "on", label: "on" },
+    { value: "off", label: "off" },
+  ]);
+  assert.deepEqual(app.wipeCommand.getArgumentCompletions("OF"), [{ value: "off", label: "off" }]);
+  assert.equal(app.wipeCommand.getArgumentCompletions("unknown"), null);
+  await app.runWipe("");
+  for (const invalid of ["unknown", "on extra", "constructor", "__proto__"]) {
+    await app.runWipe(invalid);
+    assert.equal(app.notifications.at(-1)?.type, "error");
+    assert.match(app.notifications.at(-1)!.message, /Usage: \/working-text-wipe/);
+  }
+  assert.equal(existsSync(configPath), false);
+  assert.deepEqual(app.selections[0], {
+    title: "Working text wipe (current: off)",
+    choices: ["on", "off"],
+  });
+  app.choose("on");
+  await app.runWipe("");
+  assert.equal(app.notifications.at(-1)?.message, "Working text wipe: on");
+  app.choose();
+  await app.runWipe(" ");
+  assert.equal(app.selections.at(-1)?.title, "Working text wipe (current: on)");
+  assert.deepEqual(app.messages, []);
+  await app.runWipe("  OFF  ");
+  assert.equal(app.notifications.at(-1)?.message, "Working text wipe: off");
+  assert.equal(app.indicators.length, 1);
+});
+
+test("text wipe animates immediately during a run without resetting any spinner", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const app = await setup();
+  await app.emit("agent_start");
+  await app.runWipe("  ON  ");
+  assert.deepEqual(app.messages, [textWipeFrame(0, mockTheme, "medium")]);
+  await app.runWipe("on");
+  await app.emit("agent_start");
+  t.mock.timers.tick(TEXT_WIPE_STEP_MS);
+  assert.equal(app.messages.length, 2);
+  assert.equal(app.messages.at(-1), textWipeFrame(1, mockTheme, "medium"));
+  for (const style of [...animations.map(({ id }) => id), "default"]) {
+    await app.run(style);
+    const indicatorCount = app.indicators.length;
+    t.mock.timers.tick(TEXT_WIPE_STEP_MS);
+    assert.equal(app.indicators.length, indicatorCount);
+    assert.equal(stripAnsi(app.messages.at(-1)!), "Working");
+  }
+  await app.runWipe("off");
+  assert.equal(app.messages.at(-1), undefined);
+  const stoppedCount = app.messages.length;
+  t.mock.timers.tick(1000);
+  await app.emit("agent_end");
+  assert.equal(app.messages.length, stoppedCount);
+});
+
+test("text wipe reads current colors and stops on run end and every shutdown reason", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const app = await setup();
+  await app.runWipe("on");
+  await app.emit("agent_start");
+  await app.setThinkingLevel("high");
+  const lightTheme = createMockTheme("truecolor", "light");
+  app.setTheme(lightTheme);
+  t.mock.timers.tick(TEXT_WIPE_STEP_MS);
+  assert.equal(app.messages.at(-1), textWipeFrame(1, lightTheme, "high"));
+  await app.emit("agent_end");
+  assert.equal(app.messages.at(-1), undefined);
+  let stoppedCount = app.messages.length;
+  t.mock.timers.tick(1000);
+  assert.equal(app.messages.length, stoppedCount);
+
+  for (const reason of ["quit", "reload", "new", "resume", "fork"]) {
+    await app.emit("agent_start");
+    assert.equal(app.messages.at(-1), textWipeFrame(0, lightTheme, "high"));
+    await app.emit("session_shutdown", { reason });
+    assert.equal(app.messages.at(-1), undefined);
+    stoppedCount = app.messages.length;
+    await app.emit("session_shutdown", { reason });
+    t.mock.timers.tick(1000);
+    assert.equal(app.messages.length, stoppedCount);
+  }
+});
+
+test("both choices persist independently and old configurations leave text wipe off", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  mkdirSync(dirname(configPath), { recursive: true });
+  writeFileSync(configPath, JSON.stringify({ style: "default" }));
+  const app = await setup("tui", true);
+  assert.deepEqual(app.indicators, [undefined]);
+  await app.emit("agent_start");
+  t.mock.timers.tick(1000);
+  assert.deepEqual(app.messages, []);
+  await app.emit("agent_end");
+  await app.runWipe("on");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "default", textWipe: true });
+  await app.run("matrix");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: true });
+
+  const reloaded = await setup("tui", true);
+  assert.deepEqual(reloaded.messages, []);
+  await reloaded.emit("agent_start");
+  assert.equal(reloaded.messages.at(-1), textWipeFrame(0, mockTheme, "medium"));
+  await reloaded.runWipe("off");
+  assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")), { style: "matrix", textWipe: false });
+});
+
+test("invalid saved wipe values stay off without overwriting configuration", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  mkdirSync(dirname(configPath), { recursive: true });
+  for (const textWipe of ["true", 1, null, {}, false]) {
+    const content = JSON.stringify({ style: "snake", textWipe });
+    writeFileSync(configPath, content);
+    const app = await setup("tui", true);
+    await app.emit("agent_start");
+    t.mock.timers.tick(1000);
+    assert.deepEqual(app.messages, []);
+    assert.equal(app.indicators[0]?.frames?.length, SNAKE_PERIOD);
+    assert.equal(readFileSync(configPath, "utf8"), content);
+  }
+});
+
+test("text wipe stays inactive outside TUI even with a saved enabled setting", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  mkdirSync(dirname(configPath), { recursive: true });
+  const content = JSON.stringify({ style: "waves", textWipe: true });
+  writeFileSync(configPath, content);
+  for (const mode of ["rpc", "print", "json"]) {
+    const app = await setup(mode, true);
+    await app.emit("agent_start");
+    await app.runWipe("");
+    await app.runWipe("on");
+    t.mock.timers.tick(1000);
+    await app.emit("agent_end");
+    await app.emit("session_shutdown");
+    assert.deepEqual(app.messages, []);
+    assert.deepEqual(app.selections, []);
+    assert.ok(app.notifications.every(({ type }) => type === "warning"));
+    assert.equal(readFileSync(configPath, "utf8"), content);
+  }
+});
+
+test("text wipe applies despite save failure and reports a warning", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const app = await setup();
+  await app.emit("agent_start");
+  const temporaryPath = `${configPath}.${process.pid}.tmp`;
+  mkdirSync(temporaryPath, { recursive: true });
+  try {
+    await app.runWipe("on");
+    assert.equal(app.messages.at(-1), textWipeFrame(0, mockTheme, "medium"));
+    assert.equal(app.notifications.at(-1)?.type, "warning");
+    assert.match(app.notifications.at(-1)!.message, /Working text wipe: on \(could not save:/);
+    await app.emit("agent_end");
+    assert.equal(app.messages.at(-1), undefined);
+  } finally {
+    rmSync(temporaryPath, { recursive: true, force: true });
+  }
 });
