@@ -23,7 +23,7 @@ const { highlightCode, initTheme, theme } = await import(
 const { ToolExecutionComponent } = await import(
   pathToFileURL(join(root, "dist/modes/interactive/components/tool-execution.js")).href
 );
-const { Container, HStack, ScrollView, Text, TuiAltScreen, TuiMainScreen, VStack, sliceByColumn, visibleWidth } =
+const { Box, Container, HStack, ScrollView, Text, TuiAltScreen, TuiMainScreen, VStack, sliceByColumn, visibleWidth } =
   (await import(pathToFileURL(host.resolve("@earendil-works/pi-tui")).href)) as typeof import("@earendil-works/pi-tui");
 initTheme("dark");
 const agentDir = mkdtempSync(join(tmpdir(), "compact-tools-test-"));
@@ -870,6 +870,40 @@ for (const scrollbar of ["auto", "always", "hidden"] as const) {
       }
       assert.equal(sliceByColumn(screen[2], 58, 1), "…");
     }
+  });
+}
+
+for (const preceding of ["padded-box", "vertical-padding", "preserved-tool"]) {
+  test(`normal chat content does not disable sticky headers (${preceding})`, (t) => {
+    const f = stickyFixture(t);
+    let component;
+    if (preceding !== "preserved-tool") {
+      const box = new Box(preceding === "padded-box" ? 2 : 0, 1);
+      box.addChild(new Text("boxed message", 0, 0));
+      component = box;
+    } else {
+      const renderers = resolve("preserved_sticky_test", () => ({
+        renderCall: () => new Text("external header", 0, 0),
+        renderResult: () => new Text("external result", 0, 0),
+      }));
+      component = new ToolExecutionComponent(
+        "preserved_sticky_test",
+        "preserved",
+        {},
+        { outputPad: 1 },
+        renderers,
+        f.tui,
+        process.cwd(),
+      );
+      component.updateResult({ ...text("external result"), isError: false });
+    }
+    f.chat.children.splice(1, 0, component);
+    f.tui.requestRender();
+    const toolTop = 5 + component.render(59).length;
+    assert.match(f.screen(toolTop + 3)[0], /✓ future_text_tool example.txt/);
+    assert.deepEqual(f.notifications, []);
+    assert.match(f.screen(toolTop + 8)[0], /✓ future_text_tool example.txt/);
+    assert.equal(f.screen(5)[0].includes("future_text_tool"), false);
   });
 }
 

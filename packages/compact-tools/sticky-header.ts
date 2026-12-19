@@ -24,6 +24,7 @@ type CachedContainer = {
     width: number;
     children: Component[];
     parts: readonly (readonly string[])[];
+    lines: readonly string[];
   };
 };
 type ToolRange = {
@@ -145,7 +146,11 @@ export class StickyHeaders {
     if (!cached) {
       return;
     }
-    if (cached.width !== width || cached.children.length !== cached.parts.length) {
+    // Padded components have different inner dimensions; their outer height is already accounted for.
+    if (cached.width !== width || cached.lines.length !== height) {
+      return;
+    }
+    if (cached.children.length !== cached.parts.length) {
       throw new Error("Unsupported Pi container cache");
     }
     for (let i = 0; i < cached.children.length; i++) {
