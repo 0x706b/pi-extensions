@@ -11,6 +11,7 @@ import {
   type ToolRenderResultOptions,
 } from "@earendil-works/pi-coding-agent";
 import { Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { StickyHeaders } from "./sticky-header.ts";
 
 const actions: Record<string, string> = {
   read: "Read",
@@ -65,7 +66,13 @@ function callDetail(name: string, args: unknown): string {
   return plain(input?.command || input?.path || input?.file_path || input?.pattern);
 }
 
-function renderCompactCall(name: string, args: unknown, theme: Theme, context: RenderContext) {
+function renderCompactCall(
+  name: string,
+  args: unknown,
+  theme: Theme,
+  context: RenderContext,
+  stickyHeaders: StickyHeaders,
+) {
   let marker = "✓";
   let color: "muted" | "error" | "success" = "success";
   if (context.isPartial) {
@@ -92,7 +99,7 @@ function renderCompactCall(name: string, args: unknown, theme: Theme, context: R
   const full = `${title}${detail ? ` ${styledDetail}` : ""}`;
   const expandedHeader = context.expanded ? new Text(expandedCode ? title : full, context.outputPad, 0) : undefined;
 
-  return {
+  const component = {
     render(width: number) {
       const pad = " ".repeat(Math.min(context.outputPad, Math.max(0, width - 1)));
       if (expandedHeader) {
@@ -118,6 +125,10 @@ function renderCompactCall(name: string, args: unknown, theme: Theme, context: R
       expandedCode?.invalidate();
     },
   };
+  if (context.expanded) {
+    stickyHeaders.register(component, new Text(full, context.outputPad, 0));
+  }
+  return component;
 }
 
 function getResultContent(result: Parameters<ResultRenderer>[0]) {
@@ -260,6 +271,33 @@ function createResultRenderer(
 export default function (pi: ExtensionAPI) {
   const configPath = join(getAgentDir(), "extensions", "compact-tools", "config.json");
   let overrideExternal = loadOverrideExternal(configPath);
+  const stickyHeaders = new StickyHeaders();
+
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx.mode !== "tui") {
+      return;
+    }
+    ctx.ui.setWidget(
+      "compact-tools-sticky-header",
+      (tui) => {
+        const mount = () =>
+          stickyHeaders.mount(tui, () => {
+            ctx.ui.notify("Sticky tool headers are unavailable with this Pi renderer.", "warning");
+          });
+        mount();
+        return {
+          render() {
+            mount();
+            return [];
+          },
+          invalidate() {},
+          dispose: () => stickyHeaders.dispose(),
+        };
+      },
+      { placement: "belowEditor" },
+    );
+  });
+  pi.on("session_shutdown", () => stickyHeaders.dispose());
 
   pi.registerCommand("compact-tools", {
     description: "Configure compact tool rendering",
@@ -311,7 +349,7 @@ export default function (pi: ExtensionAPI) {
     return {
       renderShell: "self",
       renderCall(args, theme, context) {
-        return renderCompactCall(name, args, theme, context);
+        return renderCompactCall(name, args, theme, context, stickyHeaders);
       },
       renderResult: createResultRenderer(name, action, original),
     };

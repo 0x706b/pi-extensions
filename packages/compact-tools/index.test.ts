@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { after } from "node:test";
+import test, { after, type TestContext } from "node:test";
+import type { Terminal } from "@earendil-works/pi-tui";
+import { renderStickySummary, StickyHeaders } from "./sticky-header.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
@@ -12,15 +14,17 @@ const root = fileURLToPath(new URL("../", import.meta.resolve("@earendil-works/p
 const host = createRequire(join(root, "package.json"));
 const { loadExtensions } = await import(pathToFileURL(join(root, "dist/core/extensions/loader.js")).href);
 const { createAllToolRenderers } = await import(pathToFileURL(join(root, "dist/core/tools/renderers/index.js")).href);
+const { createInteractiveTuiReference } = await import(
+  pathToFileURL(join(root, "dist/modes/interactive/tui-renderer.js")).href
+);
 const { highlightCode, initTheme, theme } = await import(
   pathToFileURL(join(root, "dist/modes/interactive/theme/theme.js")).href
 );
 const { ToolExecutionComponent } = await import(
   pathToFileURL(join(root, "dist/modes/interactive/components/tool-execution.js")).href
 );
-const { Text, visibleWidth } = (await import(
-  pathToFileURL(host.resolve("@earendil-works/pi-tui")).href
-)) as typeof import("@earendil-works/pi-tui");
+const { Container, HStack, ScrollView, Text, TuiAltScreen, TuiMainScreen, VStack, sliceByColumn, visibleWidth } =
+  (await import(pathToFileURL(host.resolve("@earendil-works/pi-tui")).href)) as typeof import("@earendil-works/pi-tui");
 initTheme("dark");
 const agentDir = mkdtempSync(join(tmpdir(), "compact-tools-test-"));
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
@@ -646,4 +650,440 @@ test("integrates with Pi tool rows without panel backgrounds and retains full ou
     assert.match(render(row), /×[\s\S]*denied/);
     assert.doesNotMatch(row.render(80).join("\n"), /\x1b\[(?:4[0-7]|48|10[0-7])(?:;|m)/);
   }
+});
+
+class StickyTerminal implements Terminal {
+  columns = 60;
+  rows = 12;
+  kittyProtocolActive = false;
+  input = (_data: string) => {};
+  start(input: (data: string) => void, _resize: () => void): void {
+    this.input = input;
+  }
+  stop(): void {}
+  async drainInput(): Promise<void> {}
+  write(_data: string): void {}
+  moveBy(_lines: number): void {}
+  hideCursor(): void {}
+  showCursor(): void {}
+  clearLine(): void {}
+  clearFromCursor(): void {}
+  clearScreen(): void {}
+  setTitle(_title: string): void {}
+  setProgress(_active: boolean): void {}
+  setProgramStatus(): void {}
+}
+
+function stickyFixture(t: TestContext, command = "example.txt", renderers = compact("future_text_tool")) {
+  const terminal = new StickyTerminal();
+  const tui = new TuiAltScreen(terminal);
+  let active = tui;
+  const reference = createInteractiveTuiReference(() => active);
+  const prototype = Object.getPrototypeOf(tui);
+  const originalCompositor = prototype.compositeScrollToEndIndicator;
+  const notifications: string[] = [];
+  let widget: any;
+  for (const handler of loaded.extensions[0].handlers.get("session_start") ?? []) {
+    handler(
+      {},
+      {
+        mode: "tui",
+        ui: {
+          setWidget(key: string, factory: any, options: any) {
+            assert.equal(key, "compact-tools-sticky-header");
+            assert.equal(options.placement, "belowEditor");
+            widget = factory(reference, theme);
+          },
+          notify(message: string) {
+            notifications.push(message);
+          },
+        },
+      },
+    );
+  }
+  assert(widget);
+  assert.deepEqual(widget.render(60), []);
+  const chat = new Container();
+  chat.addChild(new Text("prefix\n".repeat(4) + "prefix", 0, 0));
+  const row = new ToolExecutionComponent(
+    "future_text_tool",
+    "sticky-test",
+    { command },
+    { outputPad: 0, showImages: false },
+    renderers,
+    tui,
+    process.cwd(),
+  );
+  row.markExecutionStarted();
+  row.updateResult({ ...text(Array.from({ length: 40 }, (_, i) => `output-${i}`).join("\n")), isError: false });
+  row.setExpanded(true);
+  chat.addChild(row);
+  const after = new Text(Array.from({ length: 25 }, (_, i) => `after-${i}`).join("\n"), 0, 0);
+  chat.addChild(after);
+  const document = new Container();
+  document.addChild(chat);
+  const scroll = new ScrollView(document, { primary: true, scrollbar: "always" });
+  const main = new VStack([
+    { component: scroll, basis: 0, grow: 1, minSize: 1 },
+    new Text("editor\nfooter", 0, 0),
+    widget,
+  ]);
+  tui.setLayoutRoot(main);
+  t.after(() => {
+    widget.dispose();
+    tui.stop({ preserveScreen: true });
+  });
+  tui.start();
+  tui.renderNow();
+  function screen(top?: number) {
+    if (top !== undefined) {
+      scroll.scrollTo(top);
+    }
+    tui.renderNow();
+    const lines = tui.getScreenLines();
+    assert(lines.every((line) => visibleWidth(line) <= terminal.columns));
+    assert.deepEqual(notifications, []);
+    return lines.map((line) => stripVTControlCharacters(line).replace(/[│┃]$/, ""));
+  }
+  return {
+    terminal,
+    tui,
+    prototype,
+    originalCompositor,
+    widget,
+    chat,
+    row,
+    after,
+    scroll,
+    main,
+    notifications,
+    screen,
+    switchReference(renderer: any) {
+      active = renderer;
+    },
+  };
+}
+
+test("sticky summaries wrap to exactly three rows with ellipsis, padding, and Unicode widths", () => {
+  assert.deepEqual(
+    renderStickySummary(new Text("✓ Read file", 0, 0), 40).map((line) => line.trimEnd()),
+    ["✓ Read file", "", ""],
+  );
+  assert.deepEqual(
+    renderStickySummary(new Text("one\ntwo\nthree\nfour", 0, 0), 5).map((line) =>
+      stripVTControlCharacters(line).trimEnd(),
+    ),
+    ["one", "two", "thre…"],
+  );
+  for (const width of [1, 2, 5, 12, 30]) {
+    const lines = renderStickySummary(new Text("✓ Read " + "漢字🙂 é ".repeat(20), 1, 0), width);
+    assert.equal(lines.length, 3);
+    assert(lines.every((line) => visibleWidth(line) <= width));
+    assert(lines[2].endsWith("…"));
+  }
+});
+
+test("pins only after the original header scrolls above the viewport without moving the scroll position", (t) => {
+  const f = stickyFixture(t);
+  assert.doesNotMatch(f.screen(0)[0], /future_text_tool/);
+  const atHeader = f.screen(7);
+  assert.match(atHeader[0], /✓ future_text_tool example.txt/);
+  assert.equal(atHeader[1].trim(), "output-0");
+  const pinned = f.screen(8);
+  assert.match(pinned[0], /✓ future_text_tool example.txt/);
+  assert.equal(pinned[1].trim(), "");
+  assert.equal(pinned[2].trim(), "");
+  assert.equal(f.scroll.scrollTop, 8);
+  assert.equal(pinned[10].trim(), "editor");
+  assert.equal(pinned[11].trim(), "footer");
+  assert.equal(f.screen(7)[1].trim(), "output-0");
+});
+
+test("pushes the summary offscreen at the tool boundary without covering the following message", (t) => {
+  const f = stickyFixture(t, "first\nsecond\nthird");
+  const end = 5 + f.row.render(59).length;
+  const pinned = f.screen(12);
+  assert.match(pinned[0], /first/);
+  assert.equal(pinned[1].trim(), "second");
+  assert.equal(pinned[2].trim(), "third");
+  const boundary = f.screen(end - 2);
+  assert.equal(boundary[0].trim(), "second");
+  assert.equal(boundary[1].trim(), "third");
+  assert.equal(boundary[2].trim(), "after-0");
+  assert.equal(f.screen(end)[0].trim(), "after-0");
+});
+
+test("updates pinned status and arguments during streaming and removes it on collapse", (t) => {
+  const f = stickyFixture(t);
+  assert.match(f.screen(12)[0], /✓/);
+  f.row.updateArgs({ command: "new.txt\x1b[2J\x07" });
+  f.row.updateResult({ ...text("stream\n".repeat(40)), isError: false }, true);
+  f.tui.requestRender();
+  assert.match(f.screen()[0], /● future_text_tool new.txt/);
+  assert.doesNotMatch(f.tui.getScreenLines()[0], /\x1b\[2J/);
+  f.row.updateResult({ ...text("failure\n".repeat(40)), isError: true });
+  f.tui.requestRender();
+  assert.match(f.screen()[0], /× future_text_tool new.txt/);
+  f.row.setExpanded(false);
+  f.tui.requestRender();
+  assert.doesNotMatch(f.screen()[0], /future_text_tool/);
+});
+
+test("keeps summaries within a resized chat column and leaves sidebars and docked rows intact", (t) => {
+  const f = stickyFixture(t, "漢字🙂 ".repeat(35));
+  f.tui.setLayoutRoot(
+    new HStack([
+      { component: f.main, basis: 0, grow: 1, minSize: 1 },
+      { component: new Text("SIDEBAR\n".repeat(11) + "SIDEBAR", 0, 0), basis: 10 },
+    ]),
+  );
+  for (const width of [60, 35, 15]) {
+    f.terminal.columns = width;
+    f.tui.requestRender();
+    const lines = f.screen(35);
+    assert(lines.slice(0, 3).some((line) => line.includes("…")));
+    assert(lines.every((line) => sliceByColumn(line, width - 10, 10).startsWith("SIDEBAR")));
+    const dock = new Text("editor\nfooter", 0, 0).render(width - 10).map((line) => line.trimEnd());
+    assert.deepEqual(
+      lines.slice(-dock.length).map((line) => sliceByColumn(line, 0, width - 10).trimEnd()),
+      dock,
+    );
+    assert.equal(f.scroll.scrollTop, 35);
+  }
+});
+
+for (const scrollbar of ["auto", "always", "hidden"] as const) {
+  test(`sticky summaries preserve the scrollbar column (${scrollbar})`, (t) => {
+    const f = stickyFixture(t, "long-command ".repeat(100));
+    f.scroll.setScrollbar(scrollbar);
+    f.screen(12);
+    const screen = f.tui.getScreenLines().map(stripVTControlCharacters);
+    if (scrollbar === "hidden") {
+      assert.equal(sliceByColumn(screen[2], 59, 1), "…");
+    } else {
+      assert(f.scroll.isScrollbarVisible);
+      const layout = (f.tui as unknown as { currentLayout: { lines: string[] } }).currentLayout;
+      for (let row = 0; row < 3; row++) {
+        const original = stripVTControlCharacters(layout.lines[row]);
+        assert.match(sliceByColumn(original, 59, 1), /[│┃█]/);
+        assert.equal(sliceByColumn(screen[row], 59, 1), sliceByColumn(original, 59, 1));
+      }
+      assert.equal(sliceByColumn(screen[2], 58, 1), "…");
+    }
+  });
+}
+
+test("pure scrolling reuses transcript output and does not render tool components again", (t) => {
+  const f = stickyFixture(t);
+  let renders = 0;
+  const original = f.row.render.bind(f.row);
+  f.row.render = (width: number) => {
+    renders++;
+    return original(width);
+  };
+  for (const top of [10, 15, 20, 15, 10]) {
+    f.scroll.scrollTo(top);
+    (f.tui as unknown as { doRender(): void }).doRender();
+    assert.match(stripVTControlCharacters(f.tui.getScreenLines()[0]), /future_text_tool/);
+  }
+  assert.equal(renders, 0);
+});
+
+test("hides summaries during selection and beneath dialogs", (t) => {
+  const f = stickyFixture(t);
+  assert.match(f.screen(12)[0], /future_text_tool/);
+  f.terminal.input("\x1b[<0;1;4M");
+  f.terminal.input("\x1b[<32;5;5M");
+  f.terminal.input("\x1b[<0;5;5m");
+  assert(f.tui.hasActiveSelection());
+  assert.doesNotMatch(f.screen()[0], /future_text_tool/);
+  f.tui.resetTextSelection();
+  f.tui.requestRender();
+  assert.match(f.screen()[0], /future_text_tool/);
+  f.tui.showOverlay(new Text("DIALOG", 0, 0), { anchor: "top-left", width: 20 });
+  assert.match(f.screen()[0], /^DIALOG/);
+  f.tui.hideOverlay();
+  assert.match(f.screen()[0], /future_text_tool/);
+});
+
+test("suppresses summaries across the full native-image area, not just its first line", (t) => {
+  const f = stickyFixture(t);
+  f.row.imageComponents = [new Text("native-image\n".repeat(6) + "native-image", 0, 0)];
+  f.row.imageSpacers = [];
+  f.tui.requestRender();
+  f.screen(12);
+  const imageStart = 5 + 1 + f.row.selfRenderHeight;
+  assert.match(f.screen(imageStart - 4)[0], /future_text_tool/);
+  assert.doesNotMatch(f.screen(imageStart - 2)[0], /future_text_tool/);
+  assert.match(f.screen(imageStart + 2)[0], /native-image/);
+});
+
+test("does not pin preserved external renderers", (t) => {
+  const renderers = resolve("external_sticky_test", () => ({
+    renderCall: () => new Text("EXTERNAL HEADER", 0, 0),
+    renderResult: () => new Text("external-output\n".repeat(40), 0, 0),
+  }));
+  const f = stickyFixture(t, "external", renderers);
+  assert.doesNotMatch(f.screen(15)[0], /EXTERNAL HEADER|future_text_tool/);
+});
+
+test("widget disposal restores the compositor and remounting does not stack wrappers", (t) => {
+  const f = stickyFixture(t);
+  const wrapper = f.prototype.compositeScrollToEndIndicator;
+  f.widget.render(60);
+  f.widget.render(60);
+  assert.equal(f.prototype.compositeScrollToEndIndicator, wrapper);
+  assert.match(f.screen(12)[0], /future_text_tool/);
+  f.main.removeChild(f.widget);
+  f.widget.dispose();
+  assert.equal(f.prototype.compositeScrollToEndIndicator, f.originalCompositor);
+  assert.doesNotMatch(f.screen()[0], /future_text_tool/);
+  f.main.addChild(f.widget);
+  f.widget.render(60);
+  assert.match(f.screen()[0], /future_text_tool/);
+});
+
+test("disposal does not overwrite another extension's compositor replacement", (t) => {
+  const f = stickyFixture(t);
+  const wrapper = f.prototype.compositeScrollToEndIndicator;
+  function replacement(this: any, ...args: any[]) {
+    return wrapper.apply(this, args);
+  }
+  f.prototype.compositeScrollToEndIndicator = replacement;
+  t.after(() => {
+    f.prototype.compositeScrollToEndIndicator = f.originalCompositor;
+  });
+  f.main.removeChild(f.widget);
+  f.widget.dispose();
+  assert.equal(f.prototype.compositeScrollToEndIndicator, replacement);
+  assert.doesNotMatch(f.screen(12)[0], /future_text_tool/);
+});
+
+test("switches summaries between adjacent expanded tools and includes ctx_execute code", (t) => {
+  const f = stickyFixture(t);
+  const secondStart = 5 + f.row.render(59).length;
+  const second = new ToolExecutionComponent(
+    "ctx_execute",
+    "second",
+    { language: "shell", code: "echo first\necho second\necho third\necho fourth" },
+    { outputPad: 0, showImages: false },
+    compact("ctx_execute"),
+    f.tui,
+    process.cwd(),
+  );
+  second.updateResult({ ...text("second-output\n".repeat(40)), isError: false });
+  second.setExpanded(true);
+  f.chat.removeChild(f.after);
+  f.chat.addChild(second);
+  f.chat.addChild(f.after);
+  f.tui.requestRender();
+  assert.match(f.screen(12)[0], /future_text_tool/);
+  const original = f.screen(secondStart + 2);
+  assert.match(original[0], /✓ Run shell/);
+  assert.match(original[1], /│ echo first/);
+  const pinned = f.screen(secondStart + 3);
+  assert.match(pinned[0], /✓ Run shell echo first/);
+  assert.equal(pinned[1].trim(), "echo second");
+  assert(pinned[2].trim().endsWith("…"));
+  assert.doesNotMatch(pinned.slice(0, 3).join("\n"), /future_text_tool|echo fourth/);
+});
+
+test("respects output padding, short viewport bounds, wheel scrolling, and keyboard scrolling", (t) => {
+  const f = stickyFixture(t);
+  f.row.setOutputPad(2);
+  f.tui.requestRender();
+  assert.match(f.screen(12)[0], /^  ✓/);
+  const beforeWheel = f.scroll.scrollTop;
+  f.terminal.input("\x1b[<64;2;2M");
+  assert(f.scroll.scrollTop < beforeWheel);
+  f.screen(12);
+  f.terminal.input("\x1b[6~");
+  assert(f.scroll.scrollTop > 12);
+  assert.match(f.screen()[0], /^  ✓/);
+  f.terminal.rows = 4;
+  f.tui.requestRender();
+  const short = f.screen();
+  assert.doesNotMatch(short[0], /future_text_tool/);
+  assert.equal(short[2].trim(), "editor");
+  assert.equal(short[3].trim(), "footer");
+});
+
+test("the runtime hook ignores other terminals and survives renderer replacement through Pi's facade", (t) => {
+  const f = stickyFixture(t);
+  assert.match(f.screen(12)[0], /future_text_tool/);
+  const other = new TuiAltScreen(new StickyTerminal());
+  const otherScroll = new ScrollView(f.chat, { primary: true });
+  other.setLayoutRoot(otherScroll);
+  t.after(() => other.stop({ preserveScreen: true }));
+  other.start();
+  otherScroll.scrollTo(12);
+  other.renderNow();
+  assert.doesNotMatch(stripVTControlCharacters(other.getScreenLines()[0]), /future_text_tool/);
+  other.stop({ preserveScreen: true });
+  f.tui.stop({ preserveScreen: true });
+  f.switchReference(new TuiMainScreen(f.terminal));
+  f.widget.render(60);
+  const replacement = new TuiAltScreen(f.terminal);
+  f.switchReference(replacement);
+  replacement.setLayoutRoot(f.main);
+  t.after(() => replacement.stop({ preserveScreen: true }));
+  replacement.start();
+  replacement.renderNow();
+  assert.match(stripVTControlCharacters(replacement.getScreenLines()[0]), /future_text_tool/);
+  f.main.removeChild(f.widget);
+  f.widget.dispose();
+  assert.equal(f.prototype.compositeScrollToEndIndicator, f.originalCompositor);
+});
+
+test("invalid private layout data disables pinning without changing normal compositor output", () => {
+  const headers = new StickyHeaders();
+  const tui = new TuiAltScreen(new StickyTerminal());
+  const prototype = Object.getPrototypeOf(tui);
+  const original = prototype.compositeScrollToEndIndicator;
+  let warnings = 0;
+  try {
+    headers.mount(tui, () => {
+      warnings++;
+    });
+    const screen = ["normal output"];
+    const incompatible = { root: { children: [] }, primaryScrollView: {} };
+    assert.equal(prototype.compositeScrollToEndIndicator.call(tui, screen, incompatible, 60), screen);
+    assert.equal(prototype.compositeScrollToEndIndicator.call(tui, screen, incompatible, 60), screen);
+    assert.equal(warnings, 1);
+  } finally {
+    headers.dispose();
+    tui.stop({ preserveScreen: true });
+  }
+  assert.equal(prototype.compositeScrollToEndIndicator, original);
+});
+
+test("main-screen mounting is a no-op and unsupported fullscreen renderers warn only once", () => {
+  const headers = new StickyHeaders();
+  const terminal = new StickyTerminal();
+  let warnings = 0;
+  const unavailable = () => {
+    warnings++;
+  };
+  headers.mount(new TuiMainScreen(terminal), unavailable);
+  assert.equal(warnings, 0);
+  const unsupported = Object.create({
+    [Symbol.for("@earendil-works/pi-tui/viewport")]: true,
+    terminal,
+  });
+  headers.mount(unsupported, unavailable);
+  headers.mount(unsupported, unavailable);
+  assert.equal(warnings, 1);
+  headers.dispose();
+
+  const frozenPrototype = Object.freeze({
+    [Symbol.for("@earendil-works/pi-tui/viewport")]: true,
+    hasActiveSelection: () => false,
+    compositeScrollToEndIndicator: (screen: string[]) => screen,
+  });
+  const frozen = Object.create(frozenPrototype);
+  frozen.terminal = terminal;
+  const frozenHeaders = new StickyHeaders();
+  assert.doesNotThrow(() => frozenHeaders.mount(frozen, unavailable));
+  assert.equal(warnings, 2);
+  frozenHeaders.dispose();
 });
