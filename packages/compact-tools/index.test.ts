@@ -764,10 +764,14 @@ function stickyFixture(t: TestContext, command = "example.txt", renderers = comp
   };
 }
 
-test("sticky summaries wrap to exactly three rows with ellipsis, padding, and Unicode widths", () => {
+test("sticky summaries use only their rendered rows, capped at three with ellipsis and Unicode widths", () => {
   assert.deepEqual(
     renderStickySummary(new Text("✓ Read file", 0, 0), 40).map((line) => line.trimEnd()),
-    ["✓ Read file", "", ""],
+    ["✓ Read file"],
+  );
+  assert.deepEqual(
+    renderStickySummary(new Text("one\ntwo", 0, 0), 40).map((line) => line.trimEnd()),
+    ["one", "two"],
   );
   assert.deepEqual(
     renderStickySummary(new Text("one\ntwo\nthree\nfour", 0, 0), 5).map((line) =>
@@ -791,8 +795,8 @@ test("pins only after the original header scrolls above the viewport without mov
   assert.equal(atHeader[1].trim(), "output-0");
   const pinned = f.screen(8);
   assert.match(pinned[0], /✓ future_text_tool example.txt/);
-  assert.equal(pinned[1].trim(), "");
-  assert.equal(pinned[2].trim(), "");
+  assert.equal(pinned[1].trim(), "output-1");
+  assert.equal(pinned[2].trim(), "output-2");
   assert.equal(f.scroll.scrollTop, 8);
   assert.equal(pinned[10].trim(), "editor");
   assert.equal(pinned[11].trim(), "footer");
@@ -812,6 +816,17 @@ test("pushes the summary offscreen at the tool boundary without covering the fol
   assert.equal(boundary[2].trim(), "after-0");
   assert.equal(f.screen(end)[0].trim(), "after-0");
 });
+
+for (const command of ["first", "first\nsecond"]) {
+  test(`short sticky summaries preserve following content at the tool boundary (${JSON.stringify(command)})`, (t) => {
+    const f = stickyFixture(t, command);
+    const end = 5 + f.row.render(59).length;
+    const boundary = f.screen(end - 1);
+    assert.match(boundary[0], command.includes("\n") ? /second/ : /first/);
+    assert.equal(boundary[1].trim(), "after-0");
+    assert.equal(f.screen(end)[0].trim(), "after-0");
+  });
+}
 
 test("updates pinned status and arguments during streaming and removes it on collapse", (t) => {
   const f = stickyFixture(t);
@@ -941,7 +956,7 @@ test("hides summaries during selection and beneath dialogs", (t) => {
 });
 
 test("suppresses summaries across the full native-image area, not just its first line", (t) => {
-  const f = stickyFixture(t);
+  const f = stickyFixture(t, "first\nsecond\nthird");
   f.row.imageComponents = [new Text("native-image\n".repeat(6) + "native-image", 0, 0)];
   f.row.imageSpacers = [];
   f.tui.requestRender();
@@ -1037,7 +1052,7 @@ test("respects output padding, short viewport bounds, wheel scrolling, and keybo
   f.terminal.rows = 4;
   f.tui.requestRender();
   const short = f.screen();
-  assert.doesNotMatch(short[0], /future_text_tool/);
+  assert.match(short[0], /future_text_tool/);
   assert.equal(short[2].trim(), "editor");
   assert.equal(short[3].trim(), "footer");
 });

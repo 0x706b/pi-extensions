@@ -49,7 +49,7 @@ function findScrollBox(box: LayoutBox, scrollView: unknown): LayoutBox | undefin
 
 export function renderStickySummary(summary: Text, width: number): string[] {
   const lines = summary.render(width);
-  const result = Array.from({ length: 3 }, (_, i) => lines[i] ?? "");
+  const result = lines.slice(0, 3);
   if (lines.length > 3) {
     result[2] = truncateToWidth(result[2], Math.max(0, width - 1), "") + "…";
   }
@@ -186,21 +186,24 @@ export class StickyHeaders {
       box.rect.x + box.rect.width - (box.scrollView?.isScrollbarVisible ? 1 : 0),
     );
     const availableWidth = right - left;
-    if (availableWidth < 1 || box.clip.height < 3) {
+    if (availableWidth < 1) {
       return screen;
     }
     const range = this.ranges.find((range) => content.rect.y + range.start < top && content.rect.y + range.end > top);
     if (!range) {
       return screen;
     }
+    const summary = renderStickySummary(range.summary, availableWidth);
+    if (box.clip.height < summary.length) {
+      return screen;
+    }
     const bottom = content.rect.y + range.end;
-    const y = Math.min(top, bottom - 3);
-    const paintBottom = Math.min(y + 3, top + box.clip.height);
+    const y = Math.min(top, bottom - summary.length);
+    const paintBottom = Math.min(y + summary.length, top + box.clip.height);
     if (range.imageStart !== undefined && content.rect.y + range.imageStart < paintBottom) {
       return screen;
     }
 
-    const summary = renderStickySummary(range.summary, availableWidth);
     const result = [...screen];
     for (let i = 0; i < summary.length; i++) {
       const row = y + i;
