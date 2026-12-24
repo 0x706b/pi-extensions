@@ -20,7 +20,8 @@
       "./packages/sidebar/index.ts",
       "./packages/vim-keys/index.ts",
       "./packages/working-styles/index.ts"
-    ]
+    ],
+    "themes": ["./packages/kanagawa/themes"]
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",

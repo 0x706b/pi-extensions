@@ -1,0 +1,7 @@
+{
+  "name": "pi-kanagawa-themes",
+  "private": true,
+  "pi": {
+    "themes": ["./themes"]
+  }
+}

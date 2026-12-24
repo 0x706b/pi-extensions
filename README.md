@@ -6,6 +6,7 @@ A pnpm monorepo for Pi extensions. Each directory under `packages/` is a separat
 | ------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `compact-tools`                                         | Compact tool output, with optional overrides for external renderers.     |
 | `herdr-subagents`                                       | Read-only child terminals for background subagent runs in desktop Herdr. |
+| `kanagawa`                                              | Kanagawa Wave, Dragon, and Lotus themes.                                 |
 | [`session-browser`](packages/session-browser/README.md) | Split-pane overlay to browse, preview, and switch between sessions.      |
 | `side-by-side-diff`                                     | Before-and-after views for expanded edit results.                        |
 | [`sidebar`](packages/sidebar/README.md)                 | Slate’s session dashboard and resources, without replacing the editor.   |
@@ -37,3 +38,7 @@ To install one extension, use its package directory instead:
 ```sh
 pi install /absolute/path/to/pi-extensions/packages/compact-tools
 ```
+
+To install only the Kanagawa themes, use `packages/kanagawa` instead. Select
+`kanagawa-wave`, `kanagawa-dragon`, or `kanagawa-lotus` in `/settings`. The
+colors are adapted from [Kanagawa](https://github.com/rebelot/kanagawa.nvim).

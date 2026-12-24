@@ -28,6 +28,8 @@ importers:
 
   packages/herdr-subagents: {}
 
+  packages/kanagawa: {}
+
   packages/session-browser:
     dependencies:
       ts-pattern:
