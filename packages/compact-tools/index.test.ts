@@ -855,6 +855,8 @@ test("keeps summaries within a resized chat column and leaves sidebars and docke
   for (const width of [60, 35, 15]) {
     f.terminal.columns = width;
     f.tui.requestRender();
+    // Let Pi restore its resize anchor before setting the test's scroll position.
+    f.screen();
     const lines = f.screen(35);
     assert(lines.slice(0, 3).some((line) => line.includes("…")));
     assert(lines.every((line) => sliceByColumn(line, width - 10, 10).startsWith("SIDEBAR")));

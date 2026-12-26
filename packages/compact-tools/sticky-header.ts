@@ -19,14 +19,13 @@ type LayoutBox = {
 type LayoutFrame = { root: LayoutBox; primaryScrollView?: unknown };
 type SelectionTUI = TUI & { hasActiveSelection(): boolean };
 type Compositor = (this: SelectionTUI, screen: string[], layout: LayoutFrame, width: number) => string[];
-type CachedContainer = {
-  childLines?: {
-    width: number;
-    children: Component[];
-    parts: readonly (readonly string[])[];
-    lines: readonly string[];
-  };
+type CachedChildLines = {
+  width: number;
+  children: readonly Component[];
+  entries: readonly ({ kind: "lines"; lines: readonly string[] } | { kind: "nested"; childLines: CachedChildLines })[];
+  height: number;
 };
+type CachedContainer = { childLines?: CachedChildLines };
 type ToolRange = {
   start: number;
   end: number;
@@ -72,7 +71,7 @@ export class StickyHeaders {
       return;
     }
 
-    // shortcut: Pi 1.10.0 private compositor and caches, replace when Pi exposes a sticky-header API.
+    // shortcut: Pi 1.11.0 private compositor and caches, replace when Pi exposes a sticky-header API.
     const prototype = Object.getPrototypeOf(tui) as { compositeScrollToEndIndicator?: Compositor };
     const original = prototype.compositeScrollToEndIndicator;
     if (typeof original !== "function" || typeof (tui as Partial<SelectionTUI>).hasActiveSelection !== "function") {
@@ -147,14 +146,15 @@ export class StickyHeaders {
       return;
     }
     // Padded components have different inner dimensions; their outer height is already accounted for.
-    if (cached.width !== width || cached.lines.length !== height) {
+    if (cached.width !== width || cached.height !== height) {
       return;
     }
-    if (cached.children.length !== cached.parts.length) {
+    if (cached.children.length !== cached.entries.length) {
       throw new Error("Unsupported Pi container cache");
     }
     for (let i = 0; i < cached.children.length; i++) {
-      const height = cached.parts[i].length;
+      const entry = cached.entries[i];
+      const height = entry.kind === "lines" ? entry.lines.length : entry.childLines.height;
       this.collectRanges(cached.children[i], width, top, height);
       top += height;
     }

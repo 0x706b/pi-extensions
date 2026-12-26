@@ -21,7 +21,9 @@
     "addBg": "#2B3328",
     "delBg": "#43242B",
     "infoBg": "#49443C",
-    "operator": "#b6927b"
+    "operator": "#b6927b",
+    "xhigh": "#7FB4CA",
+    "max": "#E46876"
   },
   "colors": {
     "accent": "violet",
@@ -53,7 +55,7 @@
     "mdHeading": "yellow",
     "mdLink": "blue",
     "mdLinkUrl": "muted",
-    "mdCode": "violet",
+    "mdCode": "pink",
     "mdCodeBlock": "green",
     "mdCodeBlockBorder": "dim",
     "mdQuote": "muted",
@@ -75,10 +77,10 @@
     "thinkingOff": "dim",
     "thinkingMinimal": "muted",
     "thinkingLow": "blue",
-    "thinkingMedium": "aqua",
-    "thinkingHigh": "violet",
-    "thinkingXhigh": "pink",
-    "thinkingMax": "red",
+    "thinkingMedium": "violet",
+    "thinkingHigh": "yellow",
+    "thinkingXhigh": "xhigh",
+    "thinkingMax": "max",
     "bashMode": "green"
   },
   "export": {

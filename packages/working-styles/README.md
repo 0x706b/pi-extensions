@@ -18,15 +18,15 @@ pi -e ./packages/working-styles/index.ts
 
 Run `/working-style` to open the picker. You can also select an animation directly:
 
-| Command                        | Animation                                                            |
-| ------------------------------ | -------------------------------------------------------------------- |
-| `/working-style waves`         | Seven-column sine wave. This is the initial style.                   |
-| `/working-style dna-helix`     | Seven-column rotating DNA helix.                                     |
-| `/working-style snake`         | Twenty-four-column snake with moving scales.                         |
-| `/working-style cylon-scanner` | Twelve-column scanner with a bouncing `==` eye.                      |
+| Command                        | Animation                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `/working-style waves`         | Seven-column sine wave. This is the initial style.                              |
+| `/working-style dna-helix`     | Seven-column rotating DNA helix.                                                |
+| `/working-style snake`         | Twenty-four-column snake with moving scales.                                    |
+| `/working-style cylon-scanner` | Twelve-column scanner with a bouncing `==` eye.                                 |
 | `/working-style matrix`        | Twelve-column half-width Katakana cascade shaded from the thinking level color. |
 | `/working-style matrix-rain`   | Ten-column Braille vertical rain shaded from the thinking level color.          |
-| `/working-style default`       | Restore Pi's built-in spinner.                                       |
+| `/working-style default`       | Restore Pi's built-in spinner.                                                  |
 
 The command supports argument completion. Changes apply immediately, including while Pi is working. The choice is saved globally to `~/.pi/agent/extensions/working-styles/config.json` (respecting `PI_CODING_AGENT_DIR`) and persists across `/reload` and new sessions.
 

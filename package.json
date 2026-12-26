@@ -19,13 +19,16 @@
       "./packages/side-by-side-diff/index.ts",
       "./packages/sidebar/index.ts",
       "./packages/vim-keys/index.ts",
-      "./packages/working-styles/index.ts"
+      "./packages/working-styles/index.ts",
+      "./packages/openai-limit/index.ts"
     ],
-    "themes": ["./packages/kanagawa/themes"]
+    "themes": [
+      "./packages/kanagawa/themes"
+    ]
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0",
-    "@earendil-works/pi-tui": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0",
     "@types/node": "^22.20.8",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2"

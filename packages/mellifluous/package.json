@@ -1,0 +1,9 @@
+{
+  "name": "pi-mellifluous-theme",
+  "private": true,
+  "pi": {
+    "themes": [
+      "./themes"
+    ]
+  }
+}
